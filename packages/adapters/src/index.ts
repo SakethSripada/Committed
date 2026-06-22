@@ -20,11 +20,59 @@ export class BlueskyAdapter implements SocialAdapter {
   }
 }
 
+export interface XCredentials {
+  accessToken: string;
+  refreshToken?: string;
+  clientId?: string;
+  clientSecret?: string;
+  onRefresh?: (tokens: { accessToken: string; refreshToken?: string }) => Promise<void> | void;
+}
+
+export class XAdapter implements SocialAdapter {
+  constructor(private credentials: XCredentials) {}
+
+  private async refresh(): Promise<boolean> {
+    const { refreshToken, clientId, clientSecret } = this.credentials;
+    if (!refreshToken || !clientId) return false;
+    const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
+    if (clientSecret) headers.authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
+    const body = new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken });
+    if (!clientSecret) body.set("client_id", clientId);
+    const response = await fetch("https://api.x.com/2/oauth2/token", { method: "POST", headers, body });
+    if (!response.ok) throw new Error(`X token refresh failed (${response.status}): ${await response.text()}`);
+    const tokens = await response.json() as { access_token: string; refresh_token?: string };
+    this.credentials.accessToken = tokens.access_token;
+    this.credentials.refreshToken = tokens.refresh_token ?? refreshToken;
+    await this.credentials.onRefresh?.({ accessToken: this.credentials.accessToken, refreshToken: this.credentials.refreshToken });
+    return true;
+  }
+
+  private async create(post: string): Promise<Response> {
+    return fetch("https://api.x.com/2/tweets", {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.credentials.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ text: post }),
+    });
+  }
+
+  async publish(post: string): Promise<PublishResult> {
+    let response = await this.create(post);
+    if (response.status === 401 && await this.refresh()) response = await this.create(post);
+    if (!response.ok) throw new Error(`X publish failed (${response.status}): ${await response.text()}`);
+    const result = await response.json() as { data: { id: string; text: string } };
+    return { provider: "x", published: true, preview: result.data.text, url: `https://x.com/i/web/status/${result.data.id}` };
+  }
+}
+
 export function createAdapter(provider: string, env: NodeJS.ProcessEnv = process.env): SocialAdapter {
   if (provider === "dry-run") return new DryRunAdapter();
   if (provider === "bluesky") {
     if (!env.BLUESKY_IDENTIFIER || !env.BLUESKY_APP_PASSWORD) throw new Error("Bluesky needs BLUESKY_IDENTIFIER and BLUESKY_APP_PASSWORD.");
     return new BlueskyAdapter(env.BLUESKY_IDENTIFIER, env.BLUESKY_APP_PASSWORD);
   }
-  throw new Error(`Unsupported provider: ${provider}. Use dry-run or bluesky.`);
+  if (provider === "x") {
+    if (!env.X_USER_ACCESS_TOKEN) throw new Error("X needs X_USER_ACCESS_TOKEN from an OAuth 2.0 user authorization.");
+    return new XAdapter({ accessToken: env.X_USER_ACCESS_TOKEN, refreshToken: env.X_REFRESH_TOKEN, clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET });
+  }
+  throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, or bluesky.`);
 }

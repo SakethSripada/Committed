@@ -6,15 +6,18 @@
   "license": "MIT",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "build": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run build --workspace @committed/cli && npm run build --workspace @committed/web && npm run build:action",
+    "build": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run build --workspace @committed/automation && npm run build --workspace @committed/cli && npm run build --workspace @committed/web && npm run build:action",
     "build:action": "tsup packages/cli/src/action.ts --format cjs --platform node --out-dir dist/action --clean",
-    "dev": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run dev --workspace @committed/web",
+    "dev": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run build --workspace @committed/automation && npm run build --workspace @committed/cli && concurrently -k -n web,worker \"cross-env COMMITTED_CONFIG_PATH=../../.committed/automation.json npm run dev --workspace @committed/web\" \"node packages/cli/dist/index.js worker\"",
+    "start": "concurrently -k -n web,worker \"cross-env COMMITTED_CONFIG_PATH=../../.committed/automation.json npm run start --workspace @committed/web\" \"node packages/cli/dist/index.js worker\"",
     "lint": "npm run lint --workspaces --if-present",
     "test": "vitest run",
-    "typecheck": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run typecheck --workspaces --if-present",
-    "committed": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run build --workspace @committed/cli --silent && node packages/cli/dist/index.js"
+    "typecheck": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run build --workspace @committed/automation --silent && npm run typecheck --workspaces --if-present",
+    "committed": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run build --workspace @committed/automation --silent && npm run build --workspace @committed/cli --silent && node packages/cli/dist/index.js"
   },
   "devDependencies": {
+    "concurrently": "^9.2.1",
+    "cross-env": "^7.0.3",
     "tsup": "^8.5.0",
     "typescript": "^5.8.3",
     "vitest": "^3.2.4"
