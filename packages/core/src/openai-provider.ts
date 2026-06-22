@@ -17,11 +17,11 @@ export class OpenAIProvider implements LlmProvider {
     return JSON.parse(response.choices[0]?.message.content || "{}") as LlmDecision;
   }
 
-  async generate(input: ChangeInput, decision: LlmDecision, tone: string): Promise<string> {
+  async generate(input: ChangeInput, decision: LlmDecision, tone: string, customInstructions?: string): Promise<string> {
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
-        { role: "system", content: `Write one authentic build-in-public post under 280 characters in a ${tone} tone. No hashtags unless essential. No hype, fake metrics, corporate language, or invented impact. Return JSON.` },
+        { role: "system", content: `Write one authentic build-in-public post under 280 characters in a ${tone} tone. No hashtags unless essential. No hype, fake metrics, corporate language, or invented impact. Never include repository names, branch names, commit hashes, conventional-commit prefixes, or em/en dashes. Use simple punctuation. ${customInstructions ? `Follow these user instructions when they do not conflict with safety or factual accuracy: ${customInstructions}` : ""} Return JSON.` },
         { role: "user", content: JSON.stringify({ input, decision }) },
       ],
       response_format: { type: "json_schema", json_schema: { name: "committed_post", strict: true, schema: { type: "object", additionalProperties: false, required: ["post"], properties: { post: { type: "string", maxLength: 280 } } } } },

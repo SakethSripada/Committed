@@ -8,6 +8,7 @@ export const defaultSettings: AutomationSettings = {
   provider: "dry-run",
   minScore: 75,
   tone: "casual-builder",
+  customInstructions: "",
   repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
   integrations: {},
@@ -23,7 +24,7 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
   const path = settingsPath(env);
   if (!existsSync(path)) return structuredClone(defaultSettings);
   const saved = JSON.parse(readFileSync(path, "utf8")) as Partial<AutomationSettings>;
-  return {
+  const next: AutomationSettings = {
     ...structuredClone(defaultSettings),
     ...saved,
     schedule: { ...defaultSettings.schedule, ...saved.schedule },
@@ -31,6 +32,9 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
     repositories: saved.repositories ?? [],
     recentPosts: saved.recentPosts ?? [],
   };
+  const legacy = next.integrations as AutomationSettings["integrations"] & { github?: unknown };
+  if (legacy.github) { delete legacy.github; saveAutomationSettings(next, env); }
+  return next;
 }
 
 export function saveAutomationSettings(settings: AutomationSettings, env: NodeJS.ProcessEnv = process.env): void {
@@ -54,7 +58,6 @@ export function publicSettings(settings: AutomationSettings) {
     ...settings,
     integrations: {
       x: settings.integrations.x ? { connected: true, username: settings.integrations.x.username } : { connected: false },
-      github: settings.integrations.github ? { connected: true, username: settings.integrations.github.username } : { connected: false },
     },
   };
 }

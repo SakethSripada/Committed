@@ -28,9 +28,10 @@ export interface AutomationSettings {
   provider: "dry-run" | "x" | "bluesky";
   minScore: number;
   tone: string;
+  customInstructions: string;
   repositories: ManagedRepository[];
   schedule: ScheduleSettings;
-  integrations: { x?: XTokens; github?: { token: string; username?: string } };
+  integrations: { x?: XTokens };
   recentPosts: string[];
 }
 

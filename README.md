@@ -25,7 +25,7 @@ npm run dev
 
 Visit [http://localhost:3000](http://localhost:3000).
 
-Connect GitHub directly inside the dashboard by pasting a fine-grained personal access token. No GitHub environment variable or CLI setup is required. The dashboard starts its scheduler worker automatically.
+Add a fine-grained GitHub token to `.env`, then choose public or private repositories directly in the dashboard. Secrets are environment-only and are never entered or stored through the browser. The dashboard starts its scheduler worker automatically.
 
 If the dashboard is reachable beyond localhost, set `COMMITTED_WEB_PASSWORD`. The browser will show a standard sign-in prompt and all pages/API routes will be protected.
 
@@ -87,6 +87,7 @@ The safe starter config is:
   "autoPost": false,
   "minScore": 75,
   "tone": "casual-builder",
+  "customInstructions": "",
   "platforms": ["bluesky"]
 }
 ```
@@ -126,7 +127,7 @@ The Action is a dry run unless `auto-post: true` is explicitly set.
 | --- | --- |
 | `OPENAI_API_KEY` | AI decisions and writing |
 | `OPENAI_MODEL` | Optional; defaults to `gpt-4.1-mini` |
-| `GITHUB_TOKEN` | Optional alternative to connecting GitHub through the dashboard |
+| `GITHUB_TOKEN` | Repository discovery and commit access, including authorized private repos |
 | `X_CLIENT_ID` | X OAuth 2.0 connection through the site |
 | `X_CLIENT_SECRET` | X confidential web app token exchange/refresh |
 | `X_USER_ACCESS_TOKEN` | CLI-only X OAuth user access token |
@@ -137,6 +138,14 @@ The Action is a dry run unless `auto-post: true` is explicitly set.
 | `BLUESKY_APP_PASSWORD` | Publishing to Bluesky |
 
 For a fine-grained GitHub token, grant **Metadata: read** and **Contents: read** only for the repositories Committed should inspect. Private repositories never become public; Committed sends only the selected change context through the same secret scanner used for public repositories.
+
+Custom post instructions can be saved in the Automation screen or from the CLI:
+
+```bash
+npm run committed -- instructions "Keep it direct. Never use emojis or hashtags."
+```
+
+Committed always removes repository names and em/en dashes from generated posts, regardless of provider or custom instructions.
 
 To publish on Bluesky, set `provider` to `bluesky`, set `autoPost` to `true`, and add both Bluesky keys. Committed still publishes only when the score clears your threshold. Use an app password, not your account password.
 
@@ -153,7 +162,7 @@ The core returns structured JSON:
   "category": "feature",
   "reason": "User-facing functionality changed",
   "angle": "progress update",
-  "post": "Shipped smart commit filtering today..."
+  "post": "Shipped approval queues for generated posts. You can now review each update before anything is published."
 }
 ```
 

@@ -217,7 +217,7 @@ var safeJSON = (text) => {
 };
 
 // node_modules/openai/internal/utils/sleep.mjs
-var sleep = (ms) => new Promise((resolve2) => setTimeout(resolve2, ms));
+var sleep = (ms) => new Promise((resolve3) => setTimeout(resolve3, ms));
 
 // node_modules/openai/version.mjs
 var VERSION = "5.23.2";
@@ -1292,8 +1292,8 @@ function addRequestID(value, response) {
 var _APIPromise_client;
 var APIPromise = class _APIPromise extends Promise {
   constructor(client, responsePromise, parseResponse2 = defaultParseResponse) {
-    super((resolve2) => {
-      resolve2(null);
+    super((resolve3) => {
+      resolve3(null);
     });
     this.responsePromise = responsePromise;
     this.parseResponse = parseResponse2;
@@ -1852,12 +1852,12 @@ var EventStream = class {
     _EventStream_errored.set(this, false);
     _EventStream_aborted.set(this, false);
     _EventStream_catchingPromiseCreated.set(this, false);
-    __classPrivateFieldSet(this, _EventStream_connectedPromise, new Promise((resolve2, reject) => {
-      __classPrivateFieldSet(this, _EventStream_resolveConnectedPromise, resolve2, "f");
+    __classPrivateFieldSet(this, _EventStream_connectedPromise, new Promise((resolve3, reject) => {
+      __classPrivateFieldSet(this, _EventStream_resolveConnectedPromise, resolve3, "f");
       __classPrivateFieldSet(this, _EventStream_rejectConnectedPromise, reject, "f");
     }), "f");
-    __classPrivateFieldSet(this, _EventStream_endPromise, new Promise((resolve2, reject) => {
-      __classPrivateFieldSet(this, _EventStream_resolveEndPromise, resolve2, "f");
+    __classPrivateFieldSet(this, _EventStream_endPromise, new Promise((resolve3, reject) => {
+      __classPrivateFieldSet(this, _EventStream_resolveEndPromise, resolve3, "f");
       __classPrivateFieldSet(this, _EventStream_rejectEndPromise, reject, "f");
     }), "f");
     __classPrivateFieldGet(this, _EventStream_connectedPromise, "f").catch(() => {
@@ -1941,11 +1941,11 @@ var EventStream = class {
    *   const message = await stream.emitted('message') // rejects if the stream errors
    */
   emitted(event) {
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       __classPrivateFieldSet(this, _EventStream_catchingPromiseCreated, true, "f");
       if (event !== "error")
         this.once("error", reject);
-      this.once(event, resolve2);
+      this.once(event, resolve3);
     });
   }
   async done() {
@@ -2896,7 +2896,7 @@ var ChatCompletionStream = class _ChatCompletionStream extends AbstractChatCompl
           if (done) {
             return { value: void 0, done: true };
           }
-          return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+          return new Promise((resolve3, reject) => readQueue.push({ resolve: resolve3, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
         }
         const chunk = pushQueue.shift();
         return { value: chunk, done: false };
@@ -3632,7 +3632,7 @@ var AssistantStream = class extends EventStream {
           if (done) {
             return { value: void 0, done: true };
           }
-          return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+          return new Promise((resolve3, reject) => readQueue.push({ resolve: resolve3, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
         }
         const chunk = pushQueue.shift();
         return { value: chunk, done: false };
@@ -5483,7 +5483,7 @@ var ResponseStream = class _ResponseStream extends EventStream {
           if (done) {
             return { value: void 0, done: true };
           }
-          return new Promise((resolve2, reject) => readQueue.push({ resolve: resolve2, reject })).then((event2) => event2 ? { value: event2, done: false } : { value: void 0, done: true });
+          return new Promise((resolve3, reject) => readQueue.push({ resolve: resolve3, reject })).then((event2) => event2 ? { value: event2, done: false } : { value: void 0, done: true });
         }
         const event = pushQueue.shift();
         return { value: event, done: false };
@@ -6634,8 +6634,15 @@ function heuristicPost(input, decision) {
   var _a3, _b, _c;
   const raw = ((_a3 = input.release) == null ? void 0 : _a3.name) || ((_b = input.pullRequest) == null ? void 0 : _b.title) || input.title || ((_c = input.commits[0]) == null ? void 0 : _c.message) || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
-  const repository = input.repository ? ` on ${input.repository}` : "";
-  return `Shipped ${subject.charAt(0).toLowerCase()}${subject.slice(1)}${repository}. ${decision.reason}\u2014the kind of progress that\u2019s worth making visible.`;
+  const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
+  const verbs = {
+    feature: "Shipped",
+    "bug-fix": "Fixed",
+    performance: "Improved",
+    release: "Released",
+    milestone: "Reached"
+  };
+  return `${verbs[decision.category] ?? "Completed"} ${change}.`;
 }
 var categories = ["feature", "bug-fix", "performance", "refactor", "release", "milestone", "chore", "docs", "dependency", "security-sensitive"];
 var principles = `You are the editorial judgment inside Committed. Be conservative. Favor visible features, releases, meaningful fixes, measured performance wins, milestones, and interesting technical decisions. Suppress typo/formatting changes, dependency bumps, WIP, routine refactors, and repeated updates. Never invent users, metrics, impact, or details. Mark anything security-sensitive as sensitive.`;
@@ -6655,12 +6662,12 @@ var OpenAIProvider = class {
     });
     return JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}");
   }
-  async generate(input, decision, tone) {
+  async generate(input, decision, tone, customInstructions) {
     var _a3;
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
-        { role: "system", content: `Write one authentic build-in-public post under 280 characters in a ${tone} tone. No hashtags unless essential. No hype, fake metrics, corporate language, or invented impact. Return JSON.` },
+        { role: "system", content: `Write one authentic build-in-public post under 280 characters in a ${tone} tone. No hashtags unless essential. No hype, fake metrics, corporate language, or invented impact. Never include repository names, branch names, commit hashes, conventional-commit prefixes, or em/en dashes. Use simple punctuation. ${customInstructions ? `Follow these user instructions when they do not conflict with safety or factual accuracy: ${customInstructions}` : ""} Return JSON.` },
         { role: "user", content: JSON.stringify({ input, decision }) }
       ],
       response_format: { type: "json_schema", json_schema: { name: "committed_post", strict: true, schema: { type: "object", additionalProperties: false, required: ["post"], properties: { post: { type: "string", maxLength: 280 } } } } }
@@ -6668,6 +6675,14 @@ var OpenAIProvider = class {
     return JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}").post;
   }
 };
+function sanitizePost(post, input) {
+  let clean = post.replace(/\s*[—–]\s*/g, ", ").replace(/\s+,/g, ",").replace(/,{2,}/g, ",");
+  if (input.repository) {
+    const repository = input.repository.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    clean = clean.replace(new RegExp(`\\s+(?:on|in|for)\\s+${repository}`, "gi"), "").replaceAll(input.repository, "the project");
+  }
+  return clean.trim();
+}
 async function analyzeChanges(input, options = {}, provider) {
   const minScore2 = options.minScore ?? 75;
   const warnings = findSafetyWarnings(input);
@@ -6686,11 +6701,12 @@ async function analyzeChanges(input, options = {}, provider) {
   let post = null;
   if (shouldPost) {
     try {
-      post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder") : heuristicPost(input, decision);
+      post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions) : heuristicPost(input, decision);
     } catch {
       post = heuristicPost(input, decision);
       warnings.push("AI writing failed; used local fallback.");
     }
+    post = post ? sanitizePost(post, input) : null;
     if (post && isDuplicate(post, input.recentPosts ?? [])) {
       shouldPost = false;
       post = null;
@@ -6774,10 +6790,66 @@ function createAdapter(provider, env = process.env) {
   throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, or bluesky.`);
 }
 
+// packages/automation/dist/index.js
+var import_fs = require("fs");
+var import_path29 = require("path");
+var defaultSettings = {
+  version: 1,
+  autoPost: false,
+  provider: "dry-run",
+  minScore: 75,
+  tone: "casual-builder",
+  customInstructions: "",
+  repositories: [],
+  schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
+  integrations: {},
+  recentPosts: []
+};
+function settingsPath(env = process.env) {
+  if (env.COMMITTED_CONFIG_PATH) return (0, import_path29.resolve)(
+    /* turbopackIgnore: true */
+    env.COMMITTED_CONFIG_PATH
+  );
+  return (0, import_path29.join)(
+    /* turbopackIgnore: true */
+    process.cwd(),
+    ".committed",
+    "automation.json"
+  );
+}
+function loadAutomationSettings(env = process.env) {
+  const path2 = settingsPath(env);
+  if (!(0, import_fs.existsSync)(path2)) return structuredClone(defaultSettings);
+  const saved = JSON.parse((0, import_fs.readFileSync)(path2, "utf8"));
+  const next = {
+    ...structuredClone(defaultSettings),
+    ...saved,
+    schedule: { ...defaultSettings.schedule, ...saved.schedule },
+    integrations: { ...defaultSettings.integrations, ...saved.integrations },
+    repositories: saved.repositories ?? [],
+    recentPosts: saved.recentPosts ?? []
+  };
+  const legacy = next.integrations;
+  if (legacy.github) {
+    delete legacy.github;
+    saveAutomationSettings(next, env);
+  }
+  return next;
+}
+function saveAutomationSettings(settings, env = process.env) {
+  const path2 = settingsPath(env);
+  (0, import_fs.mkdirSync)((0, import_path29.dirname)(path2), { recursive: true, mode: 448 });
+  const temporary = `${path2}.tmp`;
+  (0, import_fs.writeFileSync)(temporary, `${JSON.stringify(settings, null, 2)}
+`, { mode: 384 });
+  (0, import_fs.chmodSync)(temporary, 384);
+  (0, import_fs.renameSync)(temporary, path2);
+}
+
 // packages/cli/src/config.ts
 var import_node_fs = require("fs");
 var import_node_path = require("path");
-var defaults2 = { mode: "daily-summary", provider: "dry-run", autoPost: false, minScore: 75, tone: "casual-builder", platforms: ["bluesky"] };
+var defaults2 = { mode: "daily-summary", provider: "dry-run", autoPost: false, minScore: 75, tone: "casual-builder", customInstructions: "", platforms: ["bluesky"] };
 function loadConfig(cwd = process.cwd()) {
   const path2 = (0, import_node_path.resolve)(cwd, "committed.config.json");
   const file = (0, import_node_fs.existsSync)(path2) ? JSON.parse((0, import_node_fs.readFileSync)(path2, "utf8")) : {};
@@ -6830,8 +6902,9 @@ function readRepository(cwd = process.cwd(), mode2 = "daily-summary") {
 // packages/cli/src/run.ts
 async function runCommitted(overrides = {}, cwd = process.cwd()) {
   const config = { ...loadConfig(cwd), ...overrides };
+  const shared = loadAutomationSettings();
   const input = readRepository(cwd, config.mode);
-  const decision = await analyzeChanges(input, { minScore: config.minScore, tone: config.tone, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
+  const decision = await analyzeChanges(input, { minScore: config.minScore, tone: config.tone, customInstructions: config.customInstructions || shared.customInstructions, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
   let publication;
   if (decision.shouldPost && decision.post) {
     const provider = config.autoPost ? config.provider : "dry-run";

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { FaGithub, FaXTwitter } from "react-icons/fa6";
+import { SiBluesky, SiOpenai } from "react-icons/si";
 
 type View = "repositories" | "automation" | "preview";
 type Repo = { fullName: string; private: boolean; defaultBranch: string; pushedAt: string | null; description: string | null };
@@ -10,16 +12,18 @@ type Settings = {
   provider: "dry-run" | "x" | "bluesky";
   minScore: number;
   tone: string;
+  customInstructions: string;
   repositories: ManagedRepo[];
   schedule: { enabled: boolean; kind: "interval" | "times"; intervalMinutes: number; times: string[]; timezone: string };
-  integrations: { x: { connected: boolean; username?: string }; github: { connected: boolean; username?: string } };
+  integrations: { x: { connected: boolean; username?: string } };
 };
+type Configuration = { openai: { configured: boolean }; github: { configured: boolean }; x: { configured: boolean; callbackUrl: string }; bluesky: { configured: boolean } };
 type Decision = { shouldPost: boolean; score: number; category: string; reason: string; angle: string; post: string | null; engine: string; warnings: string[] };
 
 const defaults: Settings = {
-  autoPost: false, provider: "dry-run", minScore: 75, tone: "casual-builder", repositories: [],
+  autoPost: false, provider: "dry-run", minScore: 75, tone: "casual-builder", customInstructions: "", repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
-  integrations: { x: { connected: false }, github: { connected: false } },
+  integrations: { x: { connected: false } },
 };
 
 function Icon({ name }: { name: "repo" | "automation" | "preview" | "commit" }) {
@@ -36,8 +40,8 @@ export default function Home() {
   const [view, setView] = useState<View>("repositories");
   const [settings, setSettings] = useState<Settings>(defaults);
   const [savedSettings, setSavedSettings] = useState<Settings>(defaults);
+  const [configuration, setConfiguration] = useState<Configuration | null>(null);
   const [repos, setRepos] = useState<Repo[]>([]);
-  const [token, setToken] = useState("");
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +51,12 @@ export default function Home() {
 
   useEffect(() => {
     fetch("/api/settings").then((response) => response.json()).then((data) => {
-      if (!data.error) { setSettings(data); setSavedSettings(data); if (data.integrations.github?.connected) loadRepos(); }
+      if (!data.error) { setSettings(data); setSavedSettings(data); }
+    });
+    fetch("/api/configuration").then((response) => response.json()).then((data) => {
+      setConfiguration(data);
+      if (data.github.configured) loadRepos();
+      if (new URLSearchParams(window.location.search).get("missing") === "x") { setView("automation"); setNotice("X is not configured. Add X_CLIENT_ID to .env, then restart Committed."); }
     });
   }, []);
 
@@ -55,22 +64,6 @@ export default function Home() {
     const response = await fetch("/api/github/repos");
     const data = await response.json();
     if (response.ok) setRepos(data); else setNotice(data.error || "Could not load repositories.");
-  }
-
-  async function connectGithub() {
-    setBusy(true); setNotice("");
-    const response = await fetch("/api/integrations/github", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
-    const data = await response.json(); setBusy(false);
-    if (!response.ok) { setNotice(data.error || "Could not connect GitHub."); return; }
-    setToken(""); setRepos(data.repositories);
-    const next = { ...settings, integrations: { ...settings.integrations, github: { connected: true, username: data.username } } };
-    setSettings(next); setSavedSettings(next); setNotice("GitHub connected.");
-  }
-
-  async function disconnectGithub() {
-    await fetch("/api/integrations/github", { method: "DELETE" });
-    const next = { ...settings, repositories: [], integrations: { ...settings.integrations, github: { connected: false } } };
-    setSettings(next); setSavedSettings(next); setRepos([]); setNotice("GitHub disconnected.");
   }
 
   async function save(next = settings) {
@@ -90,7 +83,7 @@ export default function Home() {
 
   async function analyze() {
     setBusy(true); setNotice("");
-    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone }) });
+    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions }) });
     const data = await response.json(); setBusy(false);
     if (!response.ok) setNotice(data.error || "Analysis failed."); else setDecision(data);
   }
@@ -104,7 +97,7 @@ export default function Home() {
 
   const filtered = useMemo(() => repos.filter((repo) => repo.fullName.toLowerCase().includes(search.toLowerCase())), [repos, search]);
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
-  const setupCount = Number(settings.integrations.github.connected) + Number(settings.repositories.length > 0) + Number(settings.integrations.x.connected || settings.provider === "dry-run");
+  const setupCount = Number(configuration?.github.configured) + Number(settings.repositories.length > 0) + Number(settings.integrations.x.connected || settings.provider === "dry-run");
 
   return <div className="shell">
     <header className="topbar">
@@ -128,12 +121,12 @@ export default function Home() {
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice("")}>×</button></div>}
 
         {view === "repositories" && <>
-          <div className="view-title"><div><h1>Repositories</h1><p>Choose which repositories Committed is allowed to analyze.</p></div>{settings.integrations.github.connected && <button className="secondary" onClick={loadRepos}>Refresh</button>}</div>
-          {!settings.integrations.github.connected ? <section className="connect-view">
-            <div className="connect-copy"><span className="service-icon">GH</span><h2>Connect GitHub</h2><p>Use a fine-grained personal access token to load your repositories. Give it Metadata and Contents read access only to the repositories you want Committed to see.</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create a fine-grained token ↗</a></div>
-            <div className="token-form"><label>Personal access token<input type="password" value={token} onChange={(event) => setToken(event.target.value)} placeholder="github_pat_…" autoComplete="off" /></label><button className="primary" onClick={connectGithub} disabled={busy || !token.trim()}>{busy ? "Checking token…" : "Connect GitHub"}</button><small>The token is sent only to this server and stored in the local user-only settings file. It is never returned to the browser.</small></div>
+          <div className="view-title"><div><h1>Repositories</h1><p>Choose which repositories Committed is allowed to analyze.</p></div>{configuration?.github.configured && <button className="secondary" onClick={loadRepos}>Refresh</button>}</div>
+          {!configuration?.github.configured ? <section className="connect-view">
+            <div className="connect-copy"><span className="brand-icon github"><FaGithub /></span><h2>Configure GitHub</h2><p>Create a fine-grained personal access token with Metadata and Contents read access for only the repositories you want Committed to analyze.</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Create a fine-grained token ↗</a></div>
+            <div className="env-setup"><span>1</span><div><strong>Open the project’s .env file</strong><code>GITHUB_TOKEN=github_pat_...</code></div><span>2</span><div><strong>Restart Committed</strong><code>npm run dev</code></div><small>Secrets stay in the server environment and are never stored or transmitted by the dashboard.</small></div>
           </section> : <section className="repo-browser">
-            <div className="account-row"><div><span className="avatar">{settings.integrations.github.username?.slice(0, 2).toUpperCase() || "GH"}</span><span><strong>{settings.integrations.github.username ? `@${settings.integrations.github.username}` : "GitHub connected"}</strong><small>Public and authorized private repositories</small></span></div><button className="text-danger" onClick={disconnectGithub}>Disconnect</button></div>
+            <div className="account-row"><div><span className="brand-icon github"><FaGithub /></span><span><strong>GitHub configured</strong><small>Public and authorized private repositories</small></span></div><span className="env-badge">Environment</span></div>
             <div className="repo-toolbar"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filter repositories…" /><span>{settings.repositories.length} selected</span></div>
             <div className="repo-table">
               {filtered.map((repo) => { const selected = settings.repositories.some((item) => item.fullName === repo.fullName); return <label key={repo.fullName}><input type="checkbox" checked={selected} onChange={() => toggleRepo(repo)} /><span className="repo-name"><strong>{repo.fullName}</strong><small>{repo.description || `Default branch: ${repo.defaultBranch}`}</small></span>{repo.private && <span className="badge">Private</span>}<span className="updated">{repo.pushedAt ? new Date(repo.pushedAt).toLocaleDateString() : "—"}</span></label>; })}
@@ -146,8 +139,8 @@ export default function Home() {
           <div className="view-title"><div><h1>Automation</h1><p>Control when analysis runs and what can be published.</p></div><button className="secondary" onClick={runNow} disabled={busy || !settings.repositories.length}>{busy ? "Running…" : "Run now"}</button></div>
           <section className="settings-sheet">
             <div className="setting-section"><div className="section-copy"><h2>Schedule</h2><p>Choose when selected repositories are checked.</p></div><div className="section-controls"><label className="switch-row"><span><strong>Scheduled runs</strong><small>Requires the worker or cron endpoint.</small></span><input type="checkbox" checked={settings.schedule.enabled} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, enabled: event.target.checked } })} /></label><div className="two-fields"><label>Cadence<select value={settings.schedule.kind} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, kind: event.target.value as "interval" | "times" } })}><option value="interval">Every interval</option><option value="times">At specific times</option></select></label>{settings.schedule.kind === "interval" ? <label>Minutes<input type="number" min="5" value={settings.schedule.intervalMinutes} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, intervalMinutes: Number(event.target.value) } })} /></label> : <label>Times<input value={settings.schedule.times.join(", ")} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, times: event.target.value.split(",").map((time) => time.trim()) } })} placeholder="09:00, 18:00" /></label>}</div><label>Timezone<input value={settings.schedule.timezone} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, timezone: event.target.value } })} placeholder="Asia/Kolkata" /></label></div></div>
-            <div className="setting-section"><div className="section-copy"><h2>Publishing</h2><p>Connect a destination and keep final control.</p></div><div className="section-controls"><div className="integration-row"><span><strong>X</strong><small>{settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Not connected"}</small></span><a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a></div><label>Provider<select value={settings.provider} onChange={(event) => setSettings({ ...settings, provider: event.target.value as Settings["provider"] })}><option value="dry-run">Dry run only</option><option value="x">X</option><option value="bluesky">Bluesky</option></select></label><label className="switch-row"><span><strong>Auto-post approved changes</strong><small>Only posts above the minimum score.</small></span><input type="checkbox" checked={settings.autoPost} onChange={(event) => setSettings({ ...settings, autoPost: event.target.checked })} /></label></div></div>
-            <div className="setting-section"><div className="section-copy"><h2>Decision rules</h2><p>Adjust how selective Committed should be.</p></div><div className="section-controls"><label>Writing tone<select value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value })}><option value="casual-builder">Casual builder</option><option value="technical">Technical</option><option value="concise">Concise</option></select></label><label>Minimum score <strong className="score-value">{settings.minScore}</strong><input type="range" min="0" max="100" value={settings.minScore} onChange={(event) => setSettings({ ...settings, minScore: Number(event.target.value) })} /></label></div></div>
+            <div className="setting-section"><div className="section-copy"><h2>Publishing</h2><p>Connect a destination and keep final control.</p></div><div className="section-controls"><div className="integration-row"><span className="integration-name"><i className="brand-icon x"><FaXTwitter /></i><span><strong>X</strong><small>{!configuration?.x.configured ? "Missing X_CLIENT_ID in .env" : settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Ready to connect"}</small></span></span>{configuration?.x.configured ? <a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div><div className="integration-row"><span className="integration-name"><i className="brand-icon bluesky"><SiBluesky /></i><span><strong>Bluesky</strong><small>{configuration?.bluesky.configured ? "Configured through environment" : "Missing Bluesky keys in .env"}</small></span></span><span className={configuration?.bluesky.configured ? "ready" : "not-ready"}>{configuration?.bluesky.configured ? "Ready" : "Not configured"}</span></div><label>Provider<select value={settings.provider} onChange={(event) => setSettings({ ...settings, provider: event.target.value as Settings["provider"] })}><option value="dry-run">Dry run only</option><option value="x" disabled={!configuration?.x.configured}>X</option><option value="bluesky" disabled={!configuration?.bluesky.configured}>Bluesky</option></select></label><label className="switch-row"><span><strong>Auto-post approved changes</strong><small>Only posts above the minimum score.</small></span><input type="checkbox" checked={settings.autoPost} onChange={(event) => setSettings({ ...settings, autoPost: event.target.checked })} /></label></div></div>
+            <div className="setting-section"><div className="section-copy"><h2>Decision and writing</h2><p>Set the threshold and give the writer clear direction.</p></div><div className="section-controls"><div className="model-status"><SiOpenai /><span><strong>{configuration?.openai.configured ? "OpenAI configured" : "Using local fallback"}</strong><small>{configuration?.openai.configured ? "Structured AI decisions and writing are enabled." : "Add OPENAI_API_KEY to .env for generated posts."}</small></span></div><label>Writing tone<select value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value })}><option value="casual-builder">Casual builder</option><option value="technical">Technical</option><option value="concise">Concise</option></select></label><label>Minimum score <strong className="score-value">{settings.minScore}</strong><input type="range" min="0" max="100" value={settings.minScore} onChange={(event) => setSettings({ ...settings, minScore: Number(event.target.value) })} /></label><label>Custom post instructions<textarea rows={4} value={settings.customInstructions} onChange={(event) => setSettings({ ...settings, customInstructions: event.target.value })} placeholder="Example: Keep posts direct. Never use emojis or hashtags. Focus on the technical decision and why it mattered." /><small>Applied to site, CLI, scheduled runs, and manual runs.</small></label></div></div>
             <div className="savebar"><span>{dirty ? "You have unsaved changes." : "All changes saved."}</span><button className="primary" onClick={() => save()} disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button></div>
           </section>
         </>}

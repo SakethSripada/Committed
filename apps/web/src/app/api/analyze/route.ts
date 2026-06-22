@@ -2,7 +2,7 @@ import { analyzeChanges, type ChangeInput } from "@committed/core";
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json() as { repository?: string; summary?: string; minScore?: number; tone?: string };
+    const body = await request.json() as { repository?: string; summary?: string; minScore?: number; tone?: string; customInstructions?: string };
     if (!body.summary?.trim()) return Response.json({ error: "Tell Committed what changed." }, { status: 400 });
     const input: ChangeInput = {
       repository: body.repository?.trim() || "your/repository",
@@ -13,6 +13,7 @@ export async function POST(request: Request) {
     const decision = await analyzeChanges(input, {
       minScore: Math.max(0, Math.min(100, body.minScore ?? 75)),
       tone: body.tone ?? "casual-builder",
+      customInstructions: body.customInstructions,
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL,
     });

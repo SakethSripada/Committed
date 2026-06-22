@@ -7,10 +7,11 @@ export interface CommittedConfig {
   autoPost: boolean;
   minScore: number;
   tone: string;
+  customInstructions: string;
   platforms: string[];
 }
 
-export const defaults: CommittedConfig = { mode: "daily-summary", provider: "dry-run", autoPost: false, minScore: 75, tone: "casual-builder", platforms: ["bluesky"] };
+export const defaults: CommittedConfig = { mode: "daily-summary", provider: "dry-run", autoPost: false, minScore: 75, tone: "casual-builder", customInstructions: "", platforms: ["bluesky"] };
 
 export function loadConfig(cwd = process.cwd()): CommittedConfig {
   const path = resolve(cwd, "committed.config.json");

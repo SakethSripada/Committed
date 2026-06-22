@@ -6,6 +6,15 @@ import { OpenAIProvider } from "./openai-provider.js";
 export * from "./types.js";
 export { findSafetyWarnings, isDuplicate } from "./safety.js";
 
+function sanitizePost(post: string, input: ChangeInput): string {
+  let clean = post.replace(/\s*[—–]\s*/g, ", ").replace(/\s+,/g, ",").replace(/,{2,}/g, ",");
+  if (input.repository) {
+    const repository = input.repository.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    clean = clean.replace(new RegExp(`\\s+(?:on|in|for)\\s+${repository}`, "gi"), "").replaceAll(input.repository, "the project");
+  }
+  return clean.trim();
+}
+
 export async function analyzeChanges(input: ChangeInput, options: AnalysisOptions = {}, provider?: LlmProvider): Promise<Decision> {
   const minScore = options.minScore ?? 75;
   const warnings = findSafetyWarnings(input);
@@ -25,8 +34,9 @@ export async function analyzeChanges(input: ChangeInput, options: AnalysisOption
   let shouldPost = !decision.sensitive && decision.score >= minScore;
   let post: string | null = null;
   if (shouldPost) {
-    try { post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder") : heuristicPost(input, decision); }
+    try { post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions) : heuristicPost(input, decision); }
     catch { post = heuristicPost(input, decision); warnings.push("AI writing failed; used local fallback."); }
+    post = post ? sanitizePost(post, input) : null;
     if (post && isDuplicate(post, input.recentPosts ?? [])) {
       shouldPost = false; post = null; warnings.push("A similar update was posted recently.");
     }

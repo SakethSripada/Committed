@@ -1,5 +1,6 @@
 import { analyzeChanges, type Decision } from "@committed/core";
 import { createAdapter, type PublishResult } from "@committed/adapters";
+import { loadAutomationSettings } from "@committed/automation";
 import { loadConfig, type CommittedConfig } from "./config.js";
 import { readRepository } from "./git.js";
 
@@ -7,8 +8,9 @@ export interface RunResult { decision: Decision; publication?: PublishResult; co
 
 export async function runCommitted(overrides: Partial<CommittedConfig> = {}, cwd = process.cwd()): Promise<RunResult> {
   const config = { ...loadConfig(cwd), ...overrides };
+  const shared = loadAutomationSettings();
   const input = readRepository(cwd, config.mode);
-  const decision = await analyzeChanges(input, { minScore: config.minScore, tone: config.tone, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
+  const decision = await analyzeChanges(input, { minScore: config.minScore, tone: config.tone, customInstructions: config.customInstructions || shared.customInstructions, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
   let publication: PublishResult | undefined;
   if (decision.shouldPost && decision.post) {
     const provider = config.autoPost ? config.provider : "dry-run";

@@ -7,7 +7,6 @@ import { defaultSettings, publicSettings, saveAutomationSettings } from "../src/
 describe("automation settings storage", () => {
   it("never returns provider tokens to the browser", () => {
     const settings = structuredClone(defaultSettings);
-    settings.integrations.github = { token: "github-secret", username: "builder" };
     settings.integrations.x = { accessToken: "x-secret", username: "builder" };
     expect(JSON.stringify(publicSettings(settings))).not.toContain("secret");
   });

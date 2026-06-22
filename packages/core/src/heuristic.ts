@@ -27,6 +27,13 @@ export function heuristicDecision(input: ChangeInput): LlmDecision {
 export function heuristicPost(input: ChangeInput, decision: LlmDecision): string {
   const raw = input.release?.name || input.pullRequest?.title || input.title || input.commits[0]?.message || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
-  const repository = input.repository ? ` on ${input.repository}` : "";
-  return `Shipped ${subject.charAt(0).toLowerCase()}${subject.slice(1)}${repository}. ${decision.reason}—the kind of progress that’s worth making visible.`;
+  const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
+  const verbs: Partial<Record<Category, string>> = {
+    feature: "Shipped",
+    "bug-fix": "Fixed",
+    performance: "Improved",
+    release: "Released",
+    milestone: "Reached",
+  };
+  return `${verbs[decision.category] ?? "Completed"} ${change}.`;
 }

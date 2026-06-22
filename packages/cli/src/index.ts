@@ -25,8 +25,7 @@ program.command("init").description("Create a safe starter config").action(() =>
 const repos = program.command("repo").description("Manage repositories used by scheduled automation");
 repos.command("list").option("--available", "List repositories available from GitHub").action(async ({ available }) => {
   if (available) {
-    const saved = loadAutomationSettings();
-    const discovered = await listGithubRepositories(saved.integrations.github?.token ?? process.env.GITHUB_TOKEN);
+    const discovered = await listGithubRepositories(process.env.GITHUB_TOKEN);
     discovered.forEach((repo) => console.log(`${repo.private ? "private" : "public "}  ${repo.fullName}`));
     return;
   }
@@ -75,6 +74,11 @@ program.command("auto-post <state>").option("--provider <provider>", "x, bluesky
   const settings = loadAutomationSettings(); settings.autoPost = state === "on"; settings.provider = options.provider; saveAutomationSettings(settings);
   console.log(`Auto-post ${settings.autoPost ? "enabled" : "disabled"}; provider ${settings.provider}.`);
 });
+program.command("instructions [text]").description("Set or view custom post-writing instructions").action((text) => {
+  const settings = loadAutomationSettings();
+  if (typeof text === "string") { settings.customInstructions = text; saveAutomationSettings(settings); console.log("Custom instructions saved."); }
+  else console.log(settings.customInstructions || "No custom instructions configured.");
+});
 
 const x = program.command("x").description("Manage the X integration");
 x.command("connect").description("Connect X with OAuth 2.0 PKCE").action(async () => { await connectX(); console.log("X connected."); });
@@ -90,7 +94,11 @@ program.command("run [repository]").description("Run configured remote repositor
 });
 program.command("worker").option("--poll <seconds>", "Schedule polling interval", "60").description("Keep scheduled automation running").action(async ({ poll }) => {
   const seconds = Math.max(10, Number(poll)); console.log(`Worker running. Config: ${settingsPath()}`);
-  while (true) { const results = await runDue(); if (results.length) console.log(JSON.stringify(results, null, 2)); await new Promise((resolve) => setTimeout(resolve, seconds * 1000)); }
+  while (true) {
+    try { const results = await runDue(); if (results.length) console.log(JSON.stringify(results, null, 2)); }
+    catch (error) { console.error(`Worker run failed: ${error instanceof Error ? error.message : error}`); }
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  }
 });
 program.action(() => execute({ autoPost: false }));
 program.parseAsync().catch((error) => { console.error(`Committed: ${error instanceof Error ? error.message : error}`); process.exitCode = 1; });

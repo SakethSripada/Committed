@@ -16,4 +16,16 @@ describe("Committed decision engine", () => {
   it("blocks secrets before analysis", () => {
     expect(findSafetyWarnings({ commits: [{ message: "api_key=sk-abcdefghijklmnopqrstuvwxyz123456" }] })).toHaveLength(1);
   });
+
+  it("removes repository names and dash punctuation from generated posts", async () => {
+    const result = await analyzeChanges(
+      { repository: "owner/private-repo", commits: [{ message: "feat: improve filtering" }] },
+      {},
+      {
+        decide: async () => ({ score: 90, category: "feature", reason: "Useful feature", angle: "progress", sensitive: false }),
+        generate: async () => "Improved filtering on owner/private-repo — less noise.",
+      },
+    );
+    expect(result.post).toBe("Improved filtering, less noise.");
+  });
 });

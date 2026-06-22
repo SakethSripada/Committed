@@ -4,5 +4,6 @@
   "autoPost": false,
   "minScore": 75,
   "tone": "casual-builder",
+  "customInstructions": "",
   "platforms": ["bluesky"]
 }

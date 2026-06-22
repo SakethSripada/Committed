@@ -17,6 +17,7 @@ export async function PUT(request: Request) {
       provider: ["dry-run", "x", "bluesky"].includes(body.provider ?? "") ? body.provider! : current.provider,
       minScore: Math.max(0, Math.min(100, Number(body.minScore ?? current.minScore))),
       tone: String(body.tone ?? current.tone),
+      customInstructions: String(body.customInstructions ?? current.customInstructions).slice(0, 2000),
       repositories: Array.isArray(body.repositories) ? body.repositories.map((repo) => ({ fullName: String(repo.fullName), enabled: Boolean(repo.enabled), private: Boolean(repo.private), branch: repo.branch ? String(repo.branch) : undefined })).filter((repo) => /^[^/]+\/[^/]+$/.test(repo.fullName)) : current.repositories,
       schedule: {
         ...current.schedule,

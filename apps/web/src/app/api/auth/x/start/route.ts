@@ -6,7 +6,7 @@ function base64url(value: Buffer): string { return value.toString("base64url"); 
 
 export async function GET(request: Request) {
   const clientId = process.env.X_CLIENT_ID;
-  if (!clientId) return Response.json({ error: "X_CLIENT_ID is not configured." }, { status: 500 });
+  if (!clientId) return Response.redirect(new URL("/?missing=x", request.url));
   const verifier = base64url(randomBytes(48));
   const state = base64url(randomBytes(24));
   const challenge = base64url(createHash("sha256").update(verifier).digest());

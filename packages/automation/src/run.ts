@@ -9,9 +9,9 @@ import type { AutomationRun, AutomationSettings } from "./types.js";
 
 export async function runRepository(fullName: string, settings = loadAutomationSettings()): Promise<AutomationRun> {
   const since = settings.schedule.lastRunAt ? new Date(settings.schedule.lastRunAt) : new Date(Date.now() - 24 * 60 * 60_000);
-  const input = await readGithubRepository(fullName, since, settings.integrations.github?.token ?? process.env.GITHUB_TOKEN);
+  const input = await readGithubRepository(fullName, since, process.env.GITHUB_TOKEN);
   input.recentPosts = settings.recentPosts;
-  const decision = await analyzeChanges(input, { minScore: settings.minScore, tone: settings.tone, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
+  const decision = await analyzeChanges(input, { minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
   let published = false;
   let url: string | undefined;
   if (decision.shouldPost && decision.post) {
