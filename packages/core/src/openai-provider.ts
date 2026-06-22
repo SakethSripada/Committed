@@ -19,7 +19,11 @@ export class OpenAIProvider implements LlmProvider {
     return JSON.parse(response.choices[0]?.message.content || "{}") as LlmDecision;
   }
 
-  async generate(input: ChangeInput, decision: LlmDecision, tone: string, customInstructions?: string): Promise<string> {
+  async generate(input: ChangeInput, decision: LlmDecision, tone: string, customInstructions?: string, platform = "social"): Promise<string> {
+    const isLinkedIn = platform === "linkedin";
+    const lengthInstruction = isLinkedIn
+      ? "Aim for 300 to 900 characters, never exceed 1,200. Use two or three short paragraphs when it improves readability."
+      : "Stay under 280 characters. Use one or two short sentences.";
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
@@ -28,7 +32,7 @@ export class OpenAIProvider implements LlmProvider {
 Write exactly three distinct candidate posts, then select the strongest one.
 
 Every candidate must:
-- stay under 280 characters
+- ${lengthInstruction}
 - be grounded only in the supplied change data
 - communicate the concrete change plus either why it matters, the problem it solves, or the technical idea behind it
 - sound natural when read aloud
@@ -41,7 +45,7 @@ Reject these patterns:
 - "game changer", "small step", "worth sharing", "users will love", or generic progress language
 - fake metrics, invented user impact, hype, hashtags, or corporate copy
 
-Prefer a sharp observation or problem as the opening when the evidence supports it. Use one or two short sentences. Specific and understated beats clever.
+Prefer a sharp observation or problem as the opening when the evidence supports it. Specific and understated beats clever. ${isLinkedIn ? "For LinkedIn, develop one concrete engineering or product insight rather than stretching a short release note into multiple paragraphs." : ""}
 
 Tone: ${tone}.
 ${customInstructions ? `User instructions, subordinate to safety and factual accuracy: ${customInstructions}` : ""}
@@ -68,7 +72,7 @@ Return JSON only.` },
                   additionalProperties: false,
                   required: ["post", "angle"],
                   properties: {
-                    post: { type: "string", maxLength: 280 },
+                    post: { type: "string", maxLength: isLinkedIn ? 1200 : 280 },
                     angle: { type: "string" },
                   },
                 },

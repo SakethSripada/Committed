@@ -6630,13 +6630,13 @@ function heuristicDecision(input) {
   if (/\b(typo|format|wip|merge)\b/i.test(text)) score = Math.min(score, 18);
   return { score: Math.min(score, 100), category, reason: (match == null ? void 0 : match.reason) ?? "The change appears mostly internal", angle: category === "feature" ? "progress update" : category.replace("-", " "), sensitive: false };
 }
-function heuristicPost(input, decision) {
+function heuristicPost(input, decision, platform) {
   var _a3, _b, _c;
   const raw = ((_a3 = input.release) == null ? void 0 : _a3.name) || ((_b = input.pullRequest) == null ? void 0 : _b.title) || input.title || ((_c = input.commits[0]) == null ? void 0 : _c.message) || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
   const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
-  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
-  if (/approv|review .*post|post .*review/i.test(subject)) return "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
+  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return platform === "linkedin" ? "Most code changes are useful, but not all of them make a useful update.\n\nI added a filtering step that keeps low-signal commits out of the writing queue. Routine maintenance still gets done, but it no longer crowds out the product work and technical decisions people can actually learn from." : "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
+  if (/approv|review .*post|post .*review/i.test(subject)) return platform === "linkedin" ? "Automation is useful right up until it removes the final judgment call.\n\nI added an approval queue for generated posts, including edit and reject actions before anything goes live. The drafting stays automatic; the decision to publish does not." : "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
   if (decision.category === "bug-fix") return `The issue with ${change} is fixed. The affected path now behaves as intended.`;
   if (decision.category === "performance") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now faster, with the unnecessary work removed from the critical path.`;
   if (decision.category === "release") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is out now, with the latest work ready to use.`;
@@ -6662,8 +6662,10 @@ var OpenAIProvider = class {
     });
     return JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}");
   }
-  async generate(input, decision, tone, customInstructions) {
+  async generate(input, decision, tone, customInstructions, platform = "social") {
     var _a3, _b;
+    const isLinkedIn = platform === "linkedin";
+    const lengthInstruction = isLinkedIn ? "Aim for 300 to 900 characters, never exceed 1,200. Use two or three short paragraphs when it improves readability." : "Stay under 280 characters. Use one or two short sentences.";
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
@@ -6672,7 +6674,7 @@ var OpenAIProvider = class {
 Write exactly three distinct candidate posts, then select the strongest one.
 
 Every candidate must:
-- stay under 280 characters
+- ${lengthInstruction}
 - be grounded only in the supplied change data
 - communicate the concrete change plus either why it matters, the problem it solves, or the technical idea behind it
 - sound natural when read aloud
@@ -6685,7 +6687,7 @@ Reject these patterns:
 - "game changer", "small step", "worth sharing", "users will love", or generic progress language
 - fake metrics, invented user impact, hype, hashtags, or corporate copy
 
-Prefer a sharp observation or problem as the opening when the evidence supports it. Use one or two short sentences. Specific and understated beats clever.
+Prefer a sharp observation or problem as the opening when the evidence supports it. Specific and understated beats clever. ${isLinkedIn ? "For LinkedIn, develop one concrete engineering or product insight rather than stretching a short release note into multiple paragraphs." : ""}
 
 Tone: ${tone}.
 ${customInstructions ? `User instructions, subordinate to safety and factual accuracy: ${customInstructions}` : ""}
@@ -6712,7 +6714,7 @@ Return JSON only.` },
                   additionalProperties: false,
                   required: ["post", "angle"],
                   properties: {
-                    post: { type: "string", maxLength: 280 },
+                    post: { type: "string", maxLength: isLinkedIn ? 1200 : 280 },
                     angle: { type: "string" }
                   }
                 }
@@ -6756,9 +6758,9 @@ async function analyzeChanges(input, options = {}, provider) {
   let post = null;
   if (shouldPost) {
     try {
-      post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions) : heuristicPost(input, decision);
+      post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions, options.platform) : heuristicPost(input, decision, options.platform);
     } catch {
-      post = heuristicPost(input, decision);
+      post = heuristicPost(input, decision, options.platform);
       warnings.push("AI writing failed; used local fallback.");
     }
     post = post ? sanitizePost(post, input) : null;
@@ -6832,6 +6834,34 @@ var XAdapter = class {
     return { provider: "x", published: true, preview: result.data.text, url: `https://x.com/i/web/status/${result.data.id}` };
   }
 };
+var LinkedInAdapter = class {
+  constructor(credentials) {
+    this.credentials = credentials;
+  }
+  credentials;
+  async publish(post) {
+    const response = await fetch("https://api.linkedin.com/rest/posts", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${this.credentials.accessToken}`,
+        "content-type": "application/json",
+        "linkedin-version": "202606",
+        "x-restli-protocol-version": "2.0.0"
+      },
+      body: JSON.stringify({
+        author: `urn:li:person:${this.credentials.memberId}`,
+        commentary: post,
+        visibility: "PUBLIC",
+        distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+        lifecycleState: "PUBLISHED",
+        isReshareDisabledByAuthor: false
+      })
+    });
+    if (!response.ok) throw new Error(`LinkedIn publish failed (${response.status}): ${await response.text()}`);
+    const id = response.headers.get("x-restli-id");
+    return { provider: "linkedin", published: true, preview: post, url: id ? `https://www.linkedin.com/feed/update/${id}/` : void 0 };
+  }
+};
 function createAdapter(provider, env = process.env) {
   if (provider === "dry-run") return new DryRunAdapter();
   if (provider === "bluesky") {
@@ -6842,7 +6872,11 @@ function createAdapter(provider, env = process.env) {
     if (!env.X_USER_ACCESS_TOKEN) throw new Error("X needs X_USER_ACCESS_TOKEN from an OAuth 2.0 user authorization.");
     return new XAdapter({ accessToken: env.X_USER_ACCESS_TOKEN, refreshToken: env.X_REFRESH_TOKEN, clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET });
   }
-  throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, or bluesky.`);
+  if (provider === "linkedin") {
+    if (!env.LINKEDIN_ACCESS_TOKEN || !env.LINKEDIN_MEMBER_ID) throw new Error("LinkedIn needs LINKEDIN_ACCESS_TOKEN and LINKEDIN_MEMBER_ID.");
+    return new LinkedInAdapter({ accessToken: env.LINKEDIN_ACCESS_TOKEN, memberId: env.LINKEDIN_MEMBER_ID });
+  }
+  throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, linkedin, or bluesky.`);
 }
 
 // packages/automation/dist/index.js

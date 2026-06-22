@@ -22,16 +22,23 @@ export interface XTokens {
   username?: string;
 }
 
+export interface LinkedInTokens {
+  accessToken: string;
+  memberId: string;
+  expiresAt: string;
+  name?: string;
+}
+
 export interface AutomationSettings {
   version: 1;
   autoPost: boolean;
-  provider: "dry-run" | "x" | "bluesky";
+  provider: "dry-run" | "x" | "linkedin" | "bluesky";
   minScore: number;
   tone: string;
   customInstructions: string;
   repositories: ManagedRepository[];
   schedule: ScheduleSettings;
-  integrations: { x?: XTokens };
+  integrations: { x?: XTokens; linkedin?: LinkedInTokens };
   recentPosts: string[];
 }
 

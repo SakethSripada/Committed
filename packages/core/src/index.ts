@@ -34,8 +34,8 @@ export async function analyzeChanges(input: ChangeInput, options: AnalysisOption
   let shouldPost = !decision.sensitive && decision.score >= minScore;
   let post: string | null = null;
   if (shouldPost) {
-    try { post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions) : heuristicPost(input, decision); }
-    catch { post = heuristicPost(input, decision); warnings.push("AI writing failed; used local fallback."); }
+    try { post = llm ? await llm.generate(input, decision, options.tone ?? "casual-builder", options.customInstructions, options.platform) : heuristicPost(input, decision, options.platform); }
+    catch { post = heuristicPost(input, decision, options.platform); warnings.push("AI writing failed; used local fallback."); }
     post = post ? sanitizePost(post, input) : null;
     if (post && isDuplicate(post, input.recentPosts ?? [])) {
       shouldPost = false; post = null; warnings.push("A similar update was posted recently.");

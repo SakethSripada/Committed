@@ -13,6 +13,7 @@ import {
 import { initConfig } from "./config.js";
 import { printResult, runCommitted } from "./run.js";
 import { connectX } from "./x-oauth.js";
+import { connectLinkedIn } from "./linkedin-oauth.js";
 
 const program = new Command().name("committed").description("Turn meaningful Git progress into build-in-public updates").version("0.1.0");
 
@@ -68,9 +69,9 @@ schedule.command("at <times...>").option("--timezone <timezone>", "IANA timezone
 schedule.command("on").action(() => { const settings = loadAutomationSettings(); settings.schedule.enabled = true; saveAutomationSettings(settings); console.log("Schedule enabled."); });
 schedule.command("off").action(() => { const settings = loadAutomationSettings(); settings.schedule.enabled = false; saveAutomationSettings(settings); console.log("Schedule disabled."); });
 
-program.command("auto-post <state>").option("--provider <provider>", "x, bluesky, or dry-run", "x").action((state, options) => {
+program.command("auto-post <state>").option("--provider <provider>", "x, linkedin, bluesky, or dry-run", "x").action((state, options) => {
   if (!["on", "off"].includes(state)) throw new Error("Use auto-post on or auto-post off.");
-  if (!["x", "bluesky", "dry-run"].includes(options.provider)) throw new Error("Provider must be x, bluesky, or dry-run.");
+  if (!["x", "linkedin", "bluesky", "dry-run"].includes(options.provider)) throw new Error("Provider must be x, linkedin, bluesky, or dry-run.");
   const settings = loadAutomationSettings(); settings.autoPost = state === "on"; settings.provider = options.provider; saveAutomationSettings(settings);
   console.log(`Auto-post ${settings.autoPost ? "enabled" : "disabled"}; provider ${settings.provider}.`);
 });
@@ -88,6 +89,22 @@ x.command("connect-token").description("Save X OAuth user tokens from environmen
 });
 x.command("status").action(() => console.log(loadAutomationSettings().integrations.x ? "X is connected." : "X is not connected."));
 x.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.x; settings.autoPost = false; saveAutomationSettings(settings); console.log("X disconnected and auto-post disabled."); });
+
+const linkedin = program.command("linkedin").description("Manage the LinkedIn integration");
+linkedin.command("connect").description("Connect LinkedIn in your browser").action(async () => { await connectLinkedIn(); console.log("LinkedIn connected."); });
+linkedin.command("connect-token").description("Save a LinkedIn user token from environment variables").action(() => {
+  if (!process.env.LINKEDIN_ACCESS_TOKEN || !process.env.LINKEDIN_MEMBER_ID) throw new Error("Set LINKEDIN_ACCESS_TOKEN and LINKEDIN_MEMBER_ID first.");
+  const settings = loadAutomationSettings();
+  settings.integrations.linkedin = { accessToken: process.env.LINKEDIN_ACCESS_TOKEN, memberId: process.env.LINKEDIN_MEMBER_ID, expiresAt: process.env.LINKEDIN_EXPIRES_AT || new Date(Date.now() + 60 * 86_400_000).toISOString() };
+  saveAutomationSettings(settings); console.log("LinkedIn token saved securely.");
+});
+linkedin.command("status").action(() => {
+  const integration = loadAutomationSettings().integrations.linkedin;
+  if (!integration) { console.log("LinkedIn is not connected."); return; }
+  const remaining = Math.ceil((new Date(integration.expiresAt).getTime() - Date.now()) / 86_400_000);
+  console.log(remaining <= 0 ? "LinkedIn authorization has expired. Reconnect before publishing." : `LinkedIn is connected. Authorization expires in ${remaining} days.`);
+});
+linkedin.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.linkedin; if (settings.provider === "linkedin") settings.autoPost = false; saveAutomationSettings(settings); console.log("LinkedIn disconnected."); });
 
 program.command("run [repository]").description("Run configured remote repositories now").action(async (repository) => {
   const results = repository ? [await runRepository(repository)] : await runAll(); console.log(JSON.stringify(results, null, 2));

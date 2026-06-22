@@ -28,6 +28,7 @@ export interface AnalysisOptions {
   minScore?: number;
   tone?: string;
   customInstructions?: string;
+  platform?: string;
   apiKey?: string;
   model?: string;
 }
@@ -42,5 +43,5 @@ export interface LlmDecision {
 
 export interface LlmProvider {
   decide(input: ChangeInput): Promise<LlmDecision>;
-  generate(input: ChangeInput, decision: LlmDecision, tone: string, customInstructions?: string): Promise<string>;
+  generate(input: ChangeInput, decision: LlmDecision, tone: string, customInstructions?: string, platform?: string): Promise<string>;
 }

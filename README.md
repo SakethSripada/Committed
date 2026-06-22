@@ -78,6 +78,23 @@ npm run committed -- auto-post on --provider x
 
 For `x connect`, also register `http://127.0.0.1:8787/callback` in the X developer console.
 
+### LinkedIn auto-posting
+
+1. Create a LinkedIn app and enable **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**.
+2. Add `http://localhost:3000/api/auth/linkedin/callback` as an exact authorized redirect URL.
+3. Add `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET` to `.env`, then restart Committed.
+4. Open Automation, connect LinkedIn, select LinkedIn as the provider, and enable auto-posting.
+
+LinkedIn member access tokens normally expire after 60 days. Committed shows the remaining authorization time, adds a dashboard warning during the final seven days, and stops publishing after expiry until you reconnect. LinkedIn only offers programmatic refresh tokens to approved Marketing Developer Platform partners, so reconnecting is the dependable self-serve path.
+
+For CLI-only use, register `http://127.0.0.1:8788/callback`, then run:
+
+```bash
+npm run committed -- linkedin connect
+npm run committed -- linkedin status
+npm run committed -- auto-post on --provider linkedin
+```
+
 The safe starter config is:
 
 ```json
@@ -132,6 +149,11 @@ The Action is a dry run unless `auto-post: true` is explicitly set.
 | `X_CLIENT_SECRET` | X confidential web app token exchange/refresh |
 | `X_USER_ACCESS_TOKEN` | CLI-only X OAuth user access token |
 | `X_REFRESH_TOKEN` | CLI-only long-lived X refresh token |
+| `LINKEDIN_CLIENT_ID` | LinkedIn OAuth connection through the site or CLI |
+| `LINKEDIN_CLIENT_SECRET` | LinkedIn OAuth token exchange |
+| `LINKEDIN_ACCESS_TOKEN` | Optional CLI-only pre-issued LinkedIn member token |
+| `LINKEDIN_MEMBER_ID` | Member ID paired with a pre-issued LinkedIn token |
+| `LINKEDIN_EXPIRES_AT` | Optional ISO expiry for a pre-issued LinkedIn token |
 | `COMMITTED_CRON_SECRET` | Protects the hosted cron endpoint |
 | `COMMITTED_WEB_PASSWORD` | Protects a remotely accessible dashboard |
 | `BLUESKY_IDENTIFIER` | Publishing to Bluesky |
@@ -170,7 +192,7 @@ The core returns structured JSON:
 
 ```text
 packages/core       decision engine, prompts, and safety
-packages/adapters   dry-run, X, and Bluesky publishing
+packages/adapters   dry-run, X, LinkedIn, and Bluesky publishing
 packages/automation GitHub sources, shared settings, schedules, and runs
 packages/cli        local CLI and GitHub Action entrypoint
 apps/web            Next.js dashboard and analysis API
@@ -183,7 +205,6 @@ examples            ready-to-copy examples
 - GitHub App installation flow
 - Mastodon and Threads publishing
 - Discord and Telegram community destinations
-- LinkedIn publishing after app approval
 - DEV / Forem long-form summaries
 - Multi-post daily summaries and stronger repetition memory
 - More LLM providers

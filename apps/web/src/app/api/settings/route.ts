@@ -14,7 +14,7 @@ export async function PUT(request: Request) {
     const next: AutomationSettings = {
       ...current,
       autoPost: Boolean(body.autoPost),
-      provider: ["dry-run", "x", "bluesky"].includes(body.provider ?? "") ? body.provider! : current.provider,
+      provider: ["dry-run", "x", "linkedin", "bluesky"].includes(body.provider ?? "") ? body.provider! : current.provider,
       minScore: Math.max(0, Math.min(100, Number(body.minScore ?? current.minScore))),
       tone: String(body.tone ?? current.tone),
       customInstructions: String(body.customInstructions ?? current.customInstructions).slice(0, 2000),
@@ -29,6 +29,10 @@ export async function PUT(request: Request) {
     };
     new Intl.DateTimeFormat("en", { timeZone: next.schedule.timezone }).format();
     if (next.autoPost && next.provider === "x" && !next.integrations.x) return Response.json({ error: "Connect X before enabling X auto-posting." }, { status: 400 });
+    if (next.autoPost && next.provider === "linkedin") {
+      if (!next.integrations.linkedin) return Response.json({ error: "Connect LinkedIn before enabling LinkedIn auto-posting." }, { status: 400 });
+      if (new Date(next.integrations.linkedin.expiresAt).getTime() <= Date.now()) return Response.json({ error: "Reconnect LinkedIn before enabling auto-posting." }, { status: 400 });
+    }
     saveAutomationSettings(next);
     return Response.json(publicSettings(next));
   } catch (error) {

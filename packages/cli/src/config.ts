@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 export interface CommittedConfig {
   mode: "commit" | "daily-summary";
-  provider: "dry-run" | "bluesky";
+  provider: "dry-run" | "x" | "linkedin" | "bluesky";
   autoPost: boolean;
   minScore: number;
   tone: string;

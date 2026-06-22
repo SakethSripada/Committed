@@ -8,7 +8,10 @@ describe("automation settings storage", () => {
   it("never returns provider tokens to the browser", () => {
     const settings = structuredClone(defaultSettings);
     settings.integrations.x = { accessToken: "x-secret", username: "builder" };
+    settings.integrations.linkedin = { accessToken: "linkedin-secret", memberId: "member", expiresAt: new Date(Date.now() + 6 * 86_400_000).toISOString(), name: "Builder" };
+    const visible = publicSettings(settings);
     expect(JSON.stringify(publicSettings(settings))).not.toContain("secret");
+    expect(visible.integrations.linkedin).toMatchObject({ connected: true, name: "Builder", status: "expiring" });
   });
 
   it("writes credential-bearing settings as user-only", () => {

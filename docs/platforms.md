@@ -1,6 +1,6 @@
 # Publishing platform research
 
-Verified against official platform documentation on June 22, 2026.
+Verified against official platform documentation on June 23, 2026.
 
 ## Recommended integrations
 
@@ -8,7 +8,6 @@ Verified against official platform documentation on June 22, 2026.
 | --- | --- | --- | --- |
 | 1 | Mastodon | Native text statuses, OAuth, idempotency, and support for scheduled statuses. | Each user supplies their instance URL and a token with `write:statuses`. [Official status API](https://docs.joinmastodon.org/methods/statuses/) |
 | 1 | Threads | Strong fit for short build updates and supports text-only publishing. | Requires a Meta app, OAuth, `threads_basic`, and `threads_content_publish`. Publishing uses a container followed by `threads_publish`. [Official Meta API workspace](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api) |
-| 2 | LinkedIn | Useful for professional and technical build updates; text-only organic posts are supported. | OAuth and `w_member_social` or `w_organization_social` are required. Some products and permissions require LinkedIn approval. [Official Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api) |
 | 2 | Discord | Excellent for project communities, release channels, and contributor servers. | Incoming webhooks can publish without a bot or persistent connection. This is a community destination, not a public social profile. [Official webhook docs](https://docs.discord.com/developers/platform/webhooks) |
 | 2 | Telegram | Good for public project channels and broadcast communities. | A bot can post to a channel where it is an administrator. Normal bot messaging is free; optional high-volume paid broadcasts can incur Telegram Stars charges. [Official Bot API](https://core.telegram.org/bots/api/) |
 | 3 | DEV / Forem | Strong developer audience and stable API-key publishing. | The API publishes articles, not short status updates, so this needs a separate long-form summary format rather than cross-posting the same 280-character draft. [Official Forem API](https://developers.forem.com/api/v1) |
@@ -16,6 +15,7 @@ Verified against official platform documentation on June 22, 2026.
 ## Existing integrations
 
 - X
+- LinkedIn member posting with self-serve `w_member_social` OAuth
 - Bluesky
 
 ## Intentionally excluded
@@ -30,5 +30,4 @@ Verified against official platform documentation on June 22, 2026.
 1. Mastodon
 2. Threads
 3. Discord and Telegram
-4. LinkedIn after confirming app-review requirements
-5. DEV as a separate long-form output mode
+4. DEV as a separate long-form output mode

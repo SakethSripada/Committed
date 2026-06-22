@@ -64,6 +64,38 @@ export class XAdapter implements SocialAdapter {
   }
 }
 
+export interface LinkedInCredentials {
+  accessToken: string;
+  memberId: string;
+}
+
+export class LinkedInAdapter implements SocialAdapter {
+  constructor(private credentials: LinkedInCredentials) {}
+
+  async publish(post: string): Promise<PublishResult> {
+    const response = await fetch("https://api.linkedin.com/rest/posts", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${this.credentials.accessToken}`,
+        "content-type": "application/json",
+        "linkedin-version": "202606",
+        "x-restli-protocol-version": "2.0.0",
+      },
+      body: JSON.stringify({
+        author: `urn:li:person:${this.credentials.memberId}`,
+        commentary: post,
+        visibility: "PUBLIC",
+        distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+        lifecycleState: "PUBLISHED",
+        isReshareDisabledByAuthor: false,
+      }),
+    });
+    if (!response.ok) throw new Error(`LinkedIn publish failed (${response.status}): ${await response.text()}`);
+    const id = response.headers.get("x-restli-id");
+    return { provider: "linkedin", published: true, preview: post, url: id ? `https://www.linkedin.com/feed/update/${id}/` : undefined };
+  }
+}
+
 export function createAdapter(provider: string, env: NodeJS.ProcessEnv = process.env): SocialAdapter {
   if (provider === "dry-run") return new DryRunAdapter();
   if (provider === "bluesky") {
@@ -74,5 +106,9 @@ export function createAdapter(provider: string, env: NodeJS.ProcessEnv = process
     if (!env.X_USER_ACCESS_TOKEN) throw new Error("X needs X_USER_ACCESS_TOKEN from an OAuth 2.0 user authorization.");
     return new XAdapter({ accessToken: env.X_USER_ACCESS_TOKEN, refreshToken: env.X_REFRESH_TOKEN, clientId: env.X_CLIENT_ID, clientSecret: env.X_CLIENT_SECRET });
   }
-  throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, or bluesky.`);
+  if (provider === "linkedin") {
+    if (!env.LINKEDIN_ACCESS_TOKEN || !env.LINKEDIN_MEMBER_ID) throw new Error("LinkedIn needs LINKEDIN_ACCESS_TOKEN and LINKEDIN_MEMBER_ID.");
+    return new LinkedInAdapter({ accessToken: env.LINKEDIN_ACCESS_TOKEN, memberId: env.LINKEDIN_MEMBER_ID });
+  }
+  throw new Error(`Unsupported provider: ${provider}. Use dry-run, x, linkedin, or bluesky.`);
 }

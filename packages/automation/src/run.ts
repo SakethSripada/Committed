@@ -1,4 +1,4 @@
-import { XAdapter, createAdapter } from "@committed/adapters";
+import { LinkedInAdapter, XAdapter, createAdapter } from "@committed/adapters";
 import { analyzeChanges } from "@committed/core";
 import { closeSync, mkdirSync, openSync, unlinkSync } from "node:fs";
 import { dirname } from "node:path";
@@ -11,7 +11,7 @@ export async function runRepository(fullName: string, settings = loadAutomationS
   const since = settings.schedule.lastRunAt ? new Date(settings.schedule.lastRunAt) : new Date(Date.now() - 24 * 60 * 60_000);
   const input = await readGithubRepository(fullName, since, process.env.GITHUB_TOKEN);
   input.recentPosts = settings.recentPosts;
-  const decision = await analyzeChanges(input, { minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
+  const decision = await analyzeChanges(input, { minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, platform: settings.provider, apiKey: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL });
   let published = false;
   let url: string | undefined;
   if (decision.shouldPost && decision.post) {
@@ -26,6 +26,12 @@ export async function runRepository(fullName: string, settings = loadAutomationS
         onRefresh: async (fresh) => { settings.integrations.x = { ...tokens, ...fresh }; saveAutomationSettings(settings); },
       });
       const result = await adapter.publish(decision.post);
+      published = result.published; url = result.url;
+    } else if (settings.autoPost && settings.provider === "linkedin") {
+      const tokens = settings.integrations.linkedin;
+      if (!tokens) throw new Error("Connect LinkedIn before enabling LinkedIn auto-posting.");
+      if (new Date(tokens.expiresAt).getTime() <= Date.now()) throw new Error("LinkedIn authorization expired. Reconnect LinkedIn in the dashboard to resume auto-posting.");
+      const result = await new LinkedInAdapter({ accessToken: tokens.accessToken, memberId: tokens.memberId }).publish(decision.post);
       published = result.published; url = result.url;
     } else if (settings.autoPost) {
       const result = await createAdapter(settings.provider).publish(decision.post);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FaGithub, FaXTwitter } from "react-icons/fa6";
+import { FaGithub, FaLinkedin, FaXTwitter } from "react-icons/fa6";
 import { SiBluesky, SiOpenai } from "react-icons/si";
 
 type View = "repositories" | "automation" | "preview";
@@ -9,21 +9,24 @@ type Repo = { fullName: string; private: boolean; defaultBranch: string; pushedA
 type ManagedRepo = { fullName: string; enabled: boolean; private: boolean; branch?: string };
 type Settings = {
   autoPost: boolean;
-  provider: "dry-run" | "x" | "bluesky";
+  provider: "dry-run" | "x" | "linkedin" | "bluesky";
   minScore: number;
   tone: string;
   customInstructions: string;
   repositories: ManagedRepo[];
   schedule: { enabled: boolean; kind: "interval" | "times"; intervalMinutes: number; times: string[]; timezone: string };
-  integrations: { x: { connected: boolean; username?: string } };
+  integrations: {
+    x: { connected: boolean; username?: string };
+    linkedin: { connected: boolean; name?: string; expiresAt?: string; daysRemaining?: number; status?: "connected" | "expiring" | "expired" };
+  };
 };
-type Configuration = { openai: { configured: boolean }; github: { configured: boolean }; x: { configured: boolean; callbackUrl: string }; bluesky: { configured: boolean } };
+type Configuration = { openai: { configured: boolean }; github: { configured: boolean }; x: { configured: boolean; callbackUrl: string }; linkedin: { configured: boolean; callbackUrl: string }; bluesky: { configured: boolean } };
 type Decision = { shouldPost: boolean; score: number; category: string; reason: string; angle: string; post: string | null; engine: string; warnings: string[] };
 
 const defaults: Settings = {
   autoPost: false, provider: "dry-run", minScore: 75, tone: "casual-builder", customInstructions: "", repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
-  integrations: { x: { connected: false } },
+  integrations: { x: { connected: false }, linkedin: { connected: false } },
 };
 
 function Icon({ name }: { name: "repo" | "automation" | "preview" | "commit" }) {
@@ -56,7 +59,14 @@ export default function Home() {
     fetch("/api/configuration").then((response) => response.json()).then((data) => {
       setConfiguration(data);
       if (data.github.configured) loadRepos();
-      if (new URLSearchParams(window.location.search).get("missing") === "x") { setView("automation"); setNotice("X is not configured. Add X_CLIENT_ID to .env, then restart Committed."); }
+      const query = new URLSearchParams(window.location.search);
+      const missing = query.get("missing");
+      const connected = query.get("connected");
+      const linkedinError = query.get("linkedin_error");
+      if (missing === "x") { setView("automation"); setNotice("X is not configured. Add X_CLIENT_ID to .env, then restart Committed."); }
+      if (missing === "linkedin") { setView("automation"); setNotice("LinkedIn is not configured. Add LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET to .env, then restart Committed."); }
+      if (connected === "linkedin") { setView("automation"); setNotice("LinkedIn connected. The dashboard will warn you before authorization expires."); }
+      if (linkedinError) { setView("automation"); setNotice(`LinkedIn connection failed: ${linkedinError.replaceAll("_", " ")}.`); }
     });
   }, []);
 
@@ -83,7 +93,7 @@ export default function Home() {
 
   async function analyze() {
     setBusy(true); setNotice("");
-    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions }) });
+    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, platform: settings.provider }) });
     const data = await response.json(); setBusy(false);
     if (!response.ok) setNotice(data.error || "Analysis failed."); else setDecision(data);
   }
@@ -97,7 +107,9 @@ export default function Home() {
 
   const filtered = useMemo(() => repos.filter((repo) => repo.fullName.toLowerCase().includes(search.toLowerCase())), [repos, search]);
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
-  const setupCount = Number(configuration?.github.configured) + Number(settings.repositories.length > 0) + Number(settings.integrations.x.connected || settings.provider === "dry-run");
+  const providerReady = settings.provider === "dry-run" || (settings.provider === "x" && settings.integrations.x.connected) || (settings.provider === "linkedin" && settings.integrations.linkedin.connected && settings.integrations.linkedin.status !== "expired") || (settings.provider === "bluesky" && configuration?.bluesky.configured);
+  const setupCount = Number(configuration?.github.configured) + Number(settings.repositories.length > 0) + Number(providerReady);
+  const linkedin = settings.integrations.linkedin;
 
   return <div className="shell">
     <header className="topbar">
@@ -119,6 +131,8 @@ export default function Home() {
 
       <main className="mainview">
         {notice && <div className="notice"><span>{notice}</span><button onClick={() => setNotice("")}>×</button></div>}
+        {linkedin.connected && linkedin.status === "expired" && <div className="linkedin-expiry expired"><span><strong>LinkedIn authorization expired</strong>Reconnect to resume LinkedIn publishing.</span><a href="/api/auth/linkedin/start">Reconnect</a></div>}
+        {linkedin.connected && linkedin.status === "expiring" && <div className="linkedin-expiry"><span><strong>LinkedIn authorization expires in {linkedin.daysRemaining} {linkedin.daysRemaining === 1 ? "day" : "days"}</strong>Reconnect now to keep scheduled publishing uninterrupted.</span><a href="/api/auth/linkedin/start">Reconnect</a></div>}
 
         {view === "repositories" && <>
           <div className="view-title"><div><h1>Repositories</h1><p>Choose which repositories Committed is allowed to analyze.</p></div>{configuration?.github.configured && <button className="secondary" onClick={loadRepos}>Refresh</button>}</div>
@@ -139,7 +153,14 @@ export default function Home() {
           <div className="view-title"><div><h1>Automation</h1><p>Control when analysis runs and what can be published.</p></div><button className="secondary" onClick={runNow} disabled={busy || !settings.repositories.length}>{busy ? "Running…" : "Run now"}</button></div>
           <section className="settings-sheet">
             <div className="setting-section"><div className="section-copy"><h2>Schedule</h2><p>Choose when selected repositories are checked.</p></div><div className="section-controls"><label className="switch-row"><span><strong>Scheduled runs</strong><small>Requires the worker or cron endpoint.</small></span><input type="checkbox" checked={settings.schedule.enabled} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, enabled: event.target.checked } })} /></label><div className="two-fields"><label>Cadence<select value={settings.schedule.kind} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, kind: event.target.value as "interval" | "times" } })}><option value="interval">Every interval</option><option value="times">At specific times</option></select></label>{settings.schedule.kind === "interval" ? <label>Minutes<input type="number" min="5" value={settings.schedule.intervalMinutes} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, intervalMinutes: Number(event.target.value) } })} /></label> : <label>Times<input value={settings.schedule.times.join(", ")} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, times: event.target.value.split(",").map((time) => time.trim()) } })} placeholder="09:00, 18:00" /></label>}</div><label>Timezone<input value={settings.schedule.timezone} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, timezone: event.target.value } })} placeholder="Asia/Kolkata" /></label></div></div>
-            <div className="setting-section"><div className="section-copy"><h2>Publishing</h2><p>Connect a destination and keep final control.</p></div><div className="section-controls"><div className="integration-row"><span className="integration-name"><i className="brand-icon x"><FaXTwitter /></i><span><strong>X</strong><small>{!configuration?.x.configured ? "Missing X_CLIENT_ID in .env" : settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Ready to connect"}</small></span></span>{configuration?.x.configured ? <a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div><div className="integration-row"><span className="integration-name"><i className="brand-icon bluesky"><SiBluesky /></i><span><strong>Bluesky</strong><small>{configuration?.bluesky.configured ? "Configured through environment" : "Missing Bluesky keys in .env"}</small></span></span><span className={configuration?.bluesky.configured ? "ready" : "not-ready"}>{configuration?.bluesky.configured ? "Ready" : "Not configured"}</span></div><label>Provider<select value={settings.provider} onChange={(event) => setSettings({ ...settings, provider: event.target.value as Settings["provider"] })}><option value="dry-run">Dry run only</option><option value="x" disabled={!configuration?.x.configured}>X</option><option value="bluesky" disabled={!configuration?.bluesky.configured}>Bluesky</option></select></label><label className="switch-row"><span><strong>Auto-post approved changes</strong><small>Only posts above the minimum score.</small></span><input type="checkbox" checked={settings.autoPost} onChange={(event) => setSettings({ ...settings, autoPost: event.target.checked })} /></label>{settings.autoPost && settings.provider !== "dry-run" && <div className="cost-warning"><strong>Provider charges may apply</strong><span>Some social APIs charge per request or require a paid plan. Check your provider account before leaving auto-post enabled.</span></div>}</div></div>
+            <div className="setting-section"><div className="section-copy"><h2>Publishing</h2><p>Connect a destination and keep final control.</p></div><div className="section-controls">
+              <div className="integration-row"><span className="integration-name"><i className="brand-icon x"><FaXTwitter /></i><span><strong>X</strong><small>{!configuration?.x.configured ? "Missing X_CLIENT_ID in .env" : settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Ready to connect"}</small></span></span>{configuration?.x.configured ? <a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div>
+              <div className="integration-row"><span className="integration-name"><i className="brand-icon linkedin"><FaLinkedin /></i><span><strong>LinkedIn</strong><small>{!configuration?.linkedin.configured ? "Missing LinkedIn keys in .env" : linkedin.status === "expired" ? "Authorization expired" : linkedin.connected ? `${linkedin.name ? `Connected as ${linkedin.name}` : "Connected"}${linkedin.daysRemaining !== undefined ? ` · ${linkedin.daysRemaining} days remaining` : ""}` : "Ready to connect"}</small></span></span>{configuration?.linkedin.configured ? <a href="/api/auth/linkedin/start">{linkedin.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div>
+              <div className="integration-row"><span className="integration-name"><i className="brand-icon bluesky"><SiBluesky /></i><span><strong>Bluesky</strong><small>{configuration?.bluesky.configured ? "Configured through environment" : "Missing Bluesky keys in .env"}</small></span></span><span className={configuration?.bluesky.configured ? "ready" : "not-ready"}>{configuration?.bluesky.configured ? "Ready" : "Not configured"}</span></div>
+              <label>Provider<select value={settings.provider} onChange={(event) => setSettings({ ...settings, provider: event.target.value as Settings["provider"] })}><option value="dry-run">Dry run only</option><option value="x" disabled={!configuration?.x.configured}>X</option><option value="linkedin" disabled={!configuration?.linkedin.configured}>LinkedIn</option><option value="bluesky" disabled={!configuration?.bluesky.configured}>Bluesky</option></select></label>
+              <label className="switch-row"><span><strong>Auto-post approved changes</strong><small>Only posts above the minimum score.</small></span><input type="checkbox" checked={settings.autoPost} onChange={(event) => setSettings({ ...settings, autoPost: event.target.checked })} /></label>
+              {settings.autoPost && settings.provider === "x" && <div className="cost-warning"><strong>X API charges may apply</strong><span>Review your X Developer account pricing and spending limit before leaving auto-post enabled.</span></div>}
+            </div></div>
             <div className="setting-section"><div className="section-copy"><h2>Decision and writing</h2><p>Set the threshold and give the writer clear direction.</p></div><div className="section-controls"><div className="model-status"><SiOpenai /><span><strong>{configuration?.openai.configured ? "OpenAI configured" : "Using local fallback"}</strong><small>{configuration?.openai.configured ? "Structured AI decisions and writing are enabled." : "Add OPENAI_API_KEY to .env for generated posts."}</small></span></div><label>Writing tone<select value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value })}><option value="casual-builder">Casual builder</option><option value="technical">Technical</option><option value="concise">Concise</option></select></label><label>Minimum score <strong className="score-value">{settings.minScore}</strong><input type="range" min="0" max="100" value={settings.minScore} onChange={(event) => setSettings({ ...settings, minScore: Number(event.target.value) })} /></label><label>Custom post instructions<textarea rows={4} value={settings.customInstructions} onChange={(event) => setSettings({ ...settings, customInstructions: event.target.value })} placeholder="Example: Keep posts direct. Never use emojis or hashtags. Focus on the technical decision and why it mattered." /><small>Applied to site, CLI, scheduled runs, and manual runs.</small></label></div></div>
             <div className="savebar"><span>{dirty ? "You have unsaved changes." : "All changes saved."}</span><button className="primary" onClick={() => save()} disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button></div>
           </section>

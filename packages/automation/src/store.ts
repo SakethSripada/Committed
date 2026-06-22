@@ -54,10 +54,19 @@ export function updateAutomationSettings(update: Partial<AutomationSettings>, en
 }
 
 export function publicSettings(settings: AutomationSettings) {
+  const linkedin = settings.integrations.linkedin;
+  const linkedinDaysRemaining = linkedin ? Math.ceil((new Date(linkedin.expiresAt).getTime() - Date.now()) / 86_400_000) : undefined;
   return {
     ...settings,
     integrations: {
       x: settings.integrations.x ? { connected: true, username: settings.integrations.x.username } : { connected: false },
+      linkedin: linkedin ? {
+        connected: true,
+        name: linkedin.name,
+        expiresAt: linkedin.expiresAt,
+        daysRemaining: linkedinDaysRemaining,
+        status: linkedinDaysRemaining! <= 0 ? "expired" : linkedinDaysRemaining! <= 7 ? "expiring" : "connected",
+      } : { connected: false },
     },
   };
 }

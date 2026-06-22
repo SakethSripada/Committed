@@ -24,12 +24,16 @@ export function heuristicDecision(input: ChangeInput): LlmDecision {
   return { score: Math.min(score, 100), category, reason: match?.reason ?? "The change appears mostly internal", angle: category === "feature" ? "progress update" : category.replace("-", " "), sensitive: false };
 }
 
-export function heuristicPost(input: ChangeInput, decision: LlmDecision): string {
+export function heuristicPost(input: ChangeInput, decision: LlmDecision, platform?: string): string {
   const raw = input.release?.name || input.pullRequest?.title || input.title || input.commits[0]?.message || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
   const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
-  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
-  if (/approv|review .*post|post .*review/i.test(subject)) return "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
+  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return platform === "linkedin"
+    ? "Most code changes are useful, but not all of them make a useful update.\n\nI added a filtering step that keeps low-signal commits out of the writing queue. Routine maintenance still gets done, but it no longer crowds out the product work and technical decisions people can actually learn from."
+    : "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
+  if (/approv|review .*post|post .*review/i.test(subject)) return platform === "linkedin"
+    ? "Automation is useful right up until it removes the final judgment call.\n\nI added an approval queue for generated posts, including edit and reject actions before anything goes live. The drafting stays automatic; the decision to publish does not."
+    : "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
   if (decision.category === "bug-fix") return `The issue with ${change} is fixed. The affected path now behaves as intended.`;
   if (decision.category === "performance") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now faster, with the unnecessary work removed from the critical path.`;
   if (decision.category === "release") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is out now, with the latest work ready to use.`;
