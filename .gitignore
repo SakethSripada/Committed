@@ -1,0 +1,11 @@
+node_modules
+packages/*/dist
+apps/*/.next
+dist/*
+!dist/action/
+!dist/action/action.js
+.env
+.env.local
+*.tsbuildinfo
+.DS_Store
+/committed.config.json

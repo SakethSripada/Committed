@@ -1,0 +1,8 @@
+{
+  "mode": "daily-summary",
+  "provider": "dry-run",
+  "autoPost": false,
+  "minScore": 75,
+  "tone": "casual-builder",
+  "platforms": ["bluesky"]
+}

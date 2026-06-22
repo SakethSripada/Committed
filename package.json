@@ -1,0 +1,24 @@
+{
+  "name": "committed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn meaningful GitHub progress into thoughtful build-in-public updates.",
+  "license": "MIT",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "build": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run build --workspace @committed/cli && npm run build --workspace @committed/web && npm run build:action",
+    "build:action": "tsup packages/cli/src/action.ts --format cjs --platform node --out-dir dist/action --clean",
+    "dev": "npm run build --workspace @committed/core && npm run build --workspace @committed/adapters && npm run dev --workspace @committed/web",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "vitest run",
+    "typecheck": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run typecheck --workspaces --if-present",
+    "committed": "npm run build --workspace @committed/core --silent && npm run build --workspace @committed/adapters --silent && npm run build --workspace @committed/cli --silent && node packages/cli/dist/index.js"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  },
+  "overrides": { "next": { "postcss": "8.5.15" } },
+  "engines": { "node": ">=20" }
+}

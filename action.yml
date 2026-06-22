@@ -1,0 +1,24 @@
+name: "Committed"
+description: "Turn meaningful GitHub progress into thoughtful build-in-public updates"
+author: "Committed contributors"
+inputs:
+  mode:
+    description: "Analysis window: commit or daily-summary"
+    default: "daily-summary"
+  auto-post:
+    description: "Publish when the decision clears the threshold"
+    default: "false"
+  min-score:
+    description: "Minimum score required to post"
+    default: "75"
+outputs:
+  should-post:
+    description: "Whether the work cleared the posting threshold"
+  score:
+    description: "The signal score from 0–100"
+runs:
+  using: "node20"
+  main: "dist/action/action.js"
+branding:
+  icon: "git-commit"
+  color: "green"

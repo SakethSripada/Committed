@@ -1,0 +1,19 @@
+name: Committed
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * *"
+jobs:
+  committed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: committed-dev/committed@v1
+        with:
+          mode: daily-summary
+          auto-post: false
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

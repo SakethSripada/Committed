@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { analyzeChanges, findSafetyWarnings } from "../src/index.js";
+
+describe("Committed decision engine", () => {
+  it("favors user-facing features", async () => {
+    const result = await analyzeChanges({ commits: [{ message: "feat: add team activity feed" }] });
+    expect(result.shouldPost).toBe(true);
+    expect(result.category).toBe("feature");
+  });
+
+  it("suppresses noisy maintenance", async () => {
+    const result = await analyzeChanges({ commits: [{ message: "chore: formatting and typo fixes" }] });
+    expect(result.shouldPost).toBe(false);
+  });
+
+  it("blocks secrets before analysis", () => {
+    expect(findSafetyWarnings({ commits: [{ message: "api_key=sk-abcdefghijklmnopqrstuvwxyz123456" }] })).toHaveLength(1);
+  });
+});

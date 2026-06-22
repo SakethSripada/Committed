@@ -1,0 +1,18 @@
+{
+  "name": "@committed/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "committed": "./dist/index.js" },
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@committed/adapters": "*",
+    "@committed/core": "*",
+    "commander": "^14.0.0",
+    "dotenv": "^17.2.3"
+  },
+  "devDependencies": { "@types/node": "^20", "tsup": "^8.5.0", "typescript": "^5.8.3" }
+}
