@@ -162,7 +162,7 @@ The core returns structured JSON:
   "category": "feature",
   "reason": "User-facing functionality changed",
   "angle": "progress update",
-  "post": "Shipped approval queues for generated posts. You can now review each update before anything is published."
+  "post": "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress."
 }
 ```
 

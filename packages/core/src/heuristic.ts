@@ -28,12 +28,10 @@ export function heuristicPost(input: ChangeInput, decision: LlmDecision): string
   const raw = input.release?.name || input.pullRequest?.title || input.title || input.commits[0]?.message || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
   const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
-  const verbs: Partial<Record<Category, string>> = {
-    feature: "Shipped",
-    "bug-fix": "Fixed",
-    performance: "Improved",
-    release: "Released",
-    milestone: "Reached",
-  };
-  return `${verbs[decision.category] ?? "Completed"} ${change}.`;
+  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
+  if (/approv|review .*post|post .*review/i.test(subject)) return "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
+  if (decision.category === "bug-fix") return `The issue with ${change} is fixed. The affected path now behaves as intended.`;
+  if (decision.category === "performance") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now faster, with the unnecessary work removed from the critical path.`;
+  if (decision.category === "release") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is out now, with the latest work ready to use.`;
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now in place. The first usable version is ready for real feedback.`;
 }

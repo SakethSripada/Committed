@@ -6635,17 +6635,17 @@ function heuristicPost(input, decision) {
   const raw = ((_a3 = input.release) == null ? void 0 : _a3.name) || ((_b = input.pullRequest) == null ? void 0 : _b.title) || input.title || ((_c = input.commits[0]) == null ? void 0 : _c.message) || "Made meaningful progress";
   const subject = raw.replace(/^(feat|fix|perf|docs|chore|refactor)(\([^)]*\))?:\s*/i, "").replace(/^(add(?:ed)?|implement(?:ed)?|introduce[ds]?)\s+/i, "").replace(/[.!]+$/, "");
   const change = `${subject.charAt(0).toLowerCase()}${subject.slice(1)}`;
-  const verbs = {
-    feature: "Shipped",
-    "bug-fix": "Fixed",
-    performance: "Improved",
-    release: "Released",
-    milestone: "Reached"
-  };
-  return `${verbs[decision.category] ?? "Completed"} ${change}.`;
+  if (/low[- ]signal|noise|filter(?:ing)? .*commit/i.test(subject)) return "Not every code change needs a post. Low-signal commits are now filtered before they reach the writing queue, so routine work does not drown out meaningful progress.";
+  if (/approv|review .*post|post .*review/i.test(subject)) return "Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.";
+  if (decision.category === "bug-fix") return `The issue with ${change} is fixed. The affected path now behaves as intended.`;
+  if (decision.category === "performance") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now faster, with the unnecessary work removed from the critical path.`;
+  if (decision.category === "release") return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is out now, with the latest work ready to use.`;
+  return `${subject.charAt(0).toUpperCase()}${subject.slice(1)} is now in place. The first usable version is ready for real feedback.`;
 }
 var categories = ["feature", "bug-fix", "performance", "refactor", "release", "milestone", "chore", "docs", "dependency", "security-sensitive"];
 var principles = `You are the editorial judgment inside Committed. Be conservative. Favor visible features, releases, meaningful fixes, measured performance wins, milestones, and interesting technical decisions. Suppress typo/formatting changes, dependency bumps, WIP, routine refactors, and repeated updates. Never invent users, metrics, impact, or details. Mark anything security-sensitive as sensitive.`;
+var weakOpening = /^(?:just\s+)?(?:shipped|built|excited to|happy to announce|thrilled to)\b/i;
+var filler = /\b(?:game[- ]changer|small step|worth sharing|users will love|big things coming)\b/i;
 var OpenAIProvider = class {
   constructor(apiKey, model = "gpt-4.1-mini") {
     this.model = model;
@@ -6663,16 +6663,71 @@ var OpenAIProvider = class {
     return JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}");
   }
   async generate(input, decision, tone, customInstructions) {
-    var _a3;
+    var _a3, _b;
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
-        { role: "system", content: `Write one authentic build-in-public post under 280 characters in a ${tone} tone. No hashtags unless essential. No hype, fake metrics, corporate language, or invented impact. Never include repository names, branch names, commit hashes, conventional-commit prefixes, or em/en dashes. Use simple punctuation. ${customInstructions ? `Follow these user instructions when they do not conflict with safety or factual accuracy: ${customInstructions}` : ""} Return JSON.` },
+        { role: "system", content: `You are the final editor for a thoughtful independent builder, not a release-note generator or brand account.
+
+Write exactly three distinct candidate posts, then select the strongest one.
+
+Every candidate must:
+- stay under 280 characters
+- be grounded only in the supplied change data
+- communicate the concrete change plus either why it matters, the problem it solves, or the technical idea behind it
+- sound natural when read aloud
+- use first-person builder voice when it fits, without forcing it
+- contain no repository names, branch names, commit hashes, conventional-commit prefixes, em dashes, or en dashes
+
+Reject these patterns:
+- opening with "Shipped", "Just shipped", "Built", or "Excited to"
+- merely restating the commit title
+- "game changer", "small step", "worth sharing", "users will love", or generic progress language
+- fake metrics, invented user impact, hype, hashtags, or corporate copy
+
+Prefer a sharp observation or problem as the opening when the evidence supports it. Use one or two short sentences. Specific and understated beats clever.
+
+Tone: ${tone}.
+${customInstructions ? `User instructions, subordinate to safety and factual accuracy: ${customInstructions}` : ""}
+
+Return JSON only.` },
         { role: "user", content: JSON.stringify({ input, decision }) }
       ],
-      response_format: { type: "json_schema", json_schema: { name: "committed_post", strict: true, schema: { type: "object", additionalProperties: false, required: ["post"], properties: { post: { type: "string", maxLength: 280 } } } } }
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "committed_posts",
+          strict: true,
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["candidates", "selectedIndex"],
+            properties: {
+              candidates: {
+                type: "array",
+                minItems: 3,
+                maxItems: 3,
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["post", "angle"],
+                  properties: {
+                    post: { type: "string", maxLength: 280 },
+                    angle: { type: "string" }
+                  }
+                }
+              },
+              selectedIndex: { type: "integer", minimum: 0, maximum: 2 }
+            }
+          }
+        }
+      }
     });
-    return JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}").post;
+    const result = JSON.parse(((_a3 = response.choices[0]) == null ? void 0 : _a3.message.content) || "{}");
+    const ordered = [result.candidates[result.selectedIndex], ...result.candidates.filter((_, index) => index !== result.selectedIndex)];
+    const selected = (_b = ordered.find((candidate) => (candidate == null ? void 0 : candidate.post) && !weakOpening.test(candidate.post.trim()) && !filler.test(candidate.post))) == null ? void 0 : _b.post;
+    if (!selected) throw new Error("The writing model returned no usable candidates.");
+    return selected;
   }
 };
 function sanitizePost(post, input) {

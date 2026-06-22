@@ -6,6 +6,7 @@ describe("Committed decision engine", () => {
     const result = await analyzeChanges({ commits: [{ message: "feat: add team activity feed" }] });
     expect(result.shouldPost).toBe(true);
     expect(result.category).toBe("feature");
+    expect(result.post).not.toMatch(/^Shipped\b/);
   });
 
   it("suppresses noisy maintenance", async () => {
@@ -27,5 +28,11 @@ describe("Committed decision engine", () => {
       },
     );
     expect(result.post).toBe("Improved filtering, less noise.");
+  });
+
+  it("writes a useful local fallback for signal filtering", async () => {
+    const result = await analyzeChanges({ commits: [{ message: "feat: add smart filtering for low-signal commits" }] });
+    expect(result.post).toContain("Not every code change needs a post");
+    expect(result.post).toContain("routine work");
   });
 });
