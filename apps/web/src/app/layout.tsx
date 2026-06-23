@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Committed — Signal over noise",
-  description: "Turn meaningful GitHub progress into thoughtful build-in-public updates.",
+  title: "Committed",
+  description: "Analyze Git changes and prepare social posts.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

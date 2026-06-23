@@ -8,7 +8,7 @@ const filler = /\b(?:game[- ]changer|small step|worth sharing|users will love|bi
 
 export class OpenAIProvider implements LlmProvider {
   private client: OpenAI;
-  constructor(apiKey: string, private model = "gpt-4.1-mini") { this.client = new OpenAI({ apiKey }); }
+  constructor(apiKey: string, private model = "gpt-5.4-nano") { this.client = new OpenAI({ apiKey }); }
 
   async decide(input: ChangeInput): Promise<LlmDecision> {
     const response = await this.client.chat.completions.create({

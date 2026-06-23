@@ -6647,7 +6647,7 @@ var principles = `You are the editorial judgment inside Committed. Be conservati
 var weakOpening = /^(?:just\s+)?(?:shipped|built|excited to|happy to announce|thrilled to)\b/i;
 var filler = /\b(?:game[- ]changer|small step|worth sharing|users will love|big things coming)\b/i;
 var OpenAIProvider = class {
-  constructor(apiKey, model = "gpt-4.1-mini") {
+  constructor(apiKey, model = "gpt-5.4-nano") {
     this.model = model;
     this.client = new OpenAI({ apiKey });
   }
@@ -6882,15 +6882,19 @@ function createAdapter(provider, env = process.env) {
 // packages/automation/dist/index.js
 var import_fs = require("fs");
 var import_path29 = require("path");
+var destinationSchedule = () => ({ enabled: true, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" });
 var defaultSettings = {
-  version: 1,
-  autoPost: false,
-  provider: "dry-run",
+  version: 2,
   minScore: 75,
   tone: "casual-builder",
   customInstructions: "",
   repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
+  destinations: {
+    x: { enabled: false, timing: "shared", schedule: destinationSchedule() },
+    linkedin: { enabled: false, timing: "shared", schedule: destinationSchedule() },
+    bluesky: { enabled: false, timing: "shared", schedule: destinationSchedule() }
+  },
   integrations: {},
   recentPosts: []
 };
@@ -6907,22 +6911,31 @@ function settingsPath(env = process.env) {
   );
 }
 function loadAutomationSettings(env = process.env) {
+  var _a3;
   const path2 = settingsPath(env);
   if (!(0, import_fs.existsSync)(path2)) return structuredClone(defaultSettings);
   const saved = JSON.parse((0, import_fs.readFileSync)(path2, "utf8"));
+  const destinations = structuredClone(defaultSettings.destinations);
+  for (const provider of Object.keys(destinations)) {
+    const existing = (_a3 = saved.destinations) == null ? void 0 : _a3[provider];
+    if (existing) destinations[provider] = { ...destinations[provider], ...existing, schedule: { ...destinations[provider].schedule, ...existing.schedule } };
+  }
+  if (!saved.destinations && saved.autoPost && saved.provider && saved.provider in destinations) destinations[saved.provider].enabled = true;
   const next = {
     ...structuredClone(defaultSettings),
     ...saved,
+    version: 2,
     schedule: { ...defaultSettings.schedule, ...saved.schedule },
+    destinations,
     integrations: { ...defaultSettings.integrations, ...saved.integrations },
     repositories: saved.repositories ?? [],
     recentPosts: saved.recentPosts ?? []
   };
   const legacy = next.integrations;
-  if (legacy.github) {
-    delete legacy.github;
-    saveAutomationSettings(next, env);
-  }
+  if (legacy.github) delete legacy.github;
+  delete next.autoPost;
+  delete next.provider;
+  if (legacy.github || saved.version !== 2) saveAutomationSettings(next, env);
   return next;
 }
 function saveAutomationSettings(settings, env = process.env) {

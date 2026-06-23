@@ -2,7 +2,7 @@
   "name": "committed",
   "version": "0.1.0",
   "private": true,
-  "description": "Turn meaningful GitHub progress into thoughtful build-in-public updates.",
+  "description": "Analyze Git changes and prepare social posts.",
   "license": "MIT",
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
