@@ -181,9 +181,14 @@ examples            ready-to-copy examples
 
 - Approval queue and persisted history
 - GitHub App installation flow
-- X and Mastodon adapters
+- Mastodon and Threads publishing
+- Discord and Telegram community destinations
+- LinkedIn publishing after app approval
+- DEV / Forem long-form summaries
 - Multi-post daily summaries and stronger repetition memory
 - More LLM providers
+
+See the [June 2026 platform research](docs/platforms.md) for verified API availability and exclusions.
 
 ## Contributing
 
