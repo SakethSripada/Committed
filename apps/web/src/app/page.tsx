@@ -38,6 +38,37 @@ const defaults: Settings = {
   integrations: { x: { connected: false }, linkedin: { connected: false } },
 };
 
+const providers: Provider[] = ["x", "linkedin", "bluesky"];
+
+function normalizeSettings(value: unknown): Settings {
+  const incoming = value && typeof value === "object" ? value as Partial<Settings> : {};
+  const destinations = structuredClone(defaults.destinations);
+
+  for (const provider of providers) {
+    const destination = incoming.destinations?.[provider];
+    if (destination) {
+      destinations[provider] = {
+        ...destinations[provider],
+        ...destination,
+        schedule: { ...destinations[provider].schedule, ...destination.schedule },
+      };
+    }
+  }
+
+  return {
+    ...defaults,
+    ...incoming,
+    version: 2,
+    repositories: Array.isArray(incoming.repositories) ? incoming.repositories : [],
+    schedule: { ...defaults.schedule, ...incoming.schedule },
+    destinations,
+    integrations: {
+      x: { ...defaults.integrations.x, ...incoming.integrations?.x },
+      linkedin: { ...defaults.integrations.linkedin, ...incoming.integrations?.linkedin },
+    },
+  };
+}
+
 function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (schedule: Schedule) => void }) {
   return <div className="schedule-fields"><div className="two-fields"><label>Cadence<select value={value.kind} onChange={(event) => onChange({ ...value, kind: event.target.value as Schedule["kind"] })}><option value="interval">Every interval</option><option value="times">At specific times</option></select></label>{value.kind === "interval" ? <label>Minutes<input type="number" min="5" value={value.intervalMinutes} onChange={(event) => onChange({ ...value, intervalMinutes: Number(event.target.value) })} /></label> : <label>Times<input value={value.times.join(", ")} onChange={(event) => onChange({ ...value, times: event.target.value.split(",").map((time) => time.trim()) })} placeholder="09:00, 18:00" /></label>}</div><label>Timezone<input value={value.timezone} onChange={(event) => onChange({ ...value, timezone: event.target.value })} placeholder="Asia/Kolkata" /></label></div>;
 }
@@ -67,7 +98,7 @@ export default function Home() {
 
   useEffect(() => {
     fetch("/api/settings").then((response) => response.json()).then((data) => {
-      if (!data.error) { setSettings(data); setSavedSettings(data); }
+      if (!data?.error) { const next = normalizeSettings(data); setSettings(next); setSavedSettings(next); }
     });
     fetch("/api/configuration").then((response) => response.json()).then((data) => {
       setConfiguration(data);
@@ -94,7 +125,7 @@ export default function Home() {
     const response = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(next) });
     const data = await response.json(); setBusy(false);
     if (!response.ok) { setNotice(data.error || "Could not save changes."); return false; }
-    setSettings(data); setSavedSettings(data); setNotice("Changes saved."); return true;
+    const saved = normalizeSettings(data); setSettings(saved); setSavedSettings(saved); setNotice("Changes saved."); return true;
   }
 
   async function toggleRepo(repo: Repo) {
