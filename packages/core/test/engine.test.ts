@@ -35,4 +35,9 @@ describe("Committed decision engine", () => {
     expect(result.post).toContain("Not every code change needs a post");
     expect(result.post).toContain("routine work");
   });
+
+  it("uses the approval workflow as the default preview example", async () => {
+    const result = await analyzeChanges({ commits: [{ message: "feat: add an approval queue with edit and reject actions before publishing generated posts" }] });
+    expect(result.post).toBe("Generated posts can now be reviewed before they go out. Automation handles the draft, while the final call stays with the builder.");
+  });
 });
