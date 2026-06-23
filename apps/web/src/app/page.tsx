@@ -1,20 +1,24 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { FaGithub, FaLinkedin, FaXTwitter } from "react-icons/fa6";
 import { SiBluesky, SiOpenai } from "react-icons/si";
 
 type View = "repositories" | "automation" | "preview";
 type Repo = { fullName: string; private: boolean; defaultBranch: string; pushedAt: string | null; description: string | null };
 type ManagedRepo = { fullName: string; enabled: boolean; private: boolean; branch?: string };
+type Provider = "x" | "linkedin" | "bluesky";
+type Schedule = { enabled: boolean; kind: "interval" | "times"; intervalMinutes: number; times: string[]; timezone: string };
+type Destination = { enabled: boolean; timing: "shared" | "custom"; schedule: Schedule };
 type Settings = {
-  autoPost: boolean;
-  provider: "dry-run" | "x" | "linkedin" | "bluesky";
+  version: 2;
   minScore: number;
   tone: string;
   customInstructions: string;
   repositories: ManagedRepo[];
-  schedule: { enabled: boolean; kind: "interval" | "times"; intervalMinutes: number; times: string[]; timezone: string };
+  schedule: Schedule;
+  destinations: Record<Provider, Destination>;
   integrations: {
     x: { connected: boolean; username?: string };
     linkedin: { connected: boolean; name?: string; expiresAt?: string; daysRemaining?: number; status?: "connected" | "expiring" | "expired" };
@@ -24,10 +28,19 @@ type Configuration = { openai: { configured: boolean }; github: { configured: bo
 type Decision = { shouldPost: boolean; score: number; category: string; reason: string; angle: string; post: string | null; engine: string; warnings: string[] };
 
 const defaults: Settings = {
-  autoPost: false, provider: "dry-run", minScore: 75, tone: "casual-builder", customInstructions: "", repositories: [],
+  version: 2, minScore: 75, tone: "casual-builder", customInstructions: "", repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
+  destinations: {
+    x: { enabled: false, timing: "shared", schedule: { enabled: true, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" } },
+    linkedin: { enabled: false, timing: "shared", schedule: { enabled: true, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" } },
+    bluesky: { enabled: false, timing: "shared", schedule: { enabled: true, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" } },
+  },
   integrations: { x: { connected: false }, linkedin: { connected: false } },
 };
+
+function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (schedule: Schedule) => void }) {
+  return <div className="schedule-fields"><div className="two-fields"><label>Cadence<select value={value.kind} onChange={(event) => onChange({ ...value, kind: event.target.value as Schedule["kind"] })}><option value="interval">Every interval</option><option value="times">At specific times</option></select></label>{value.kind === "interval" ? <label>Minutes<input type="number" min="5" value={value.intervalMinutes} onChange={(event) => onChange({ ...value, intervalMinutes: Number(event.target.value) })} /></label> : <label>Times<input value={value.times.join(", ")} onChange={(event) => onChange({ ...value, times: event.target.value.split(",").map((time) => time.trim()) })} placeholder="09:00, 18:00" /></label>}</div><label>Timezone<input value={value.timezone} onChange={(event) => onChange({ ...value, timezone: event.target.value })} placeholder="Asia/Kolkata" /></label></div>;
+}
 
 function Icon({ name }: { name: "repo" | "automation" | "preview" | "commit" }) {
   const paths = {
@@ -93,7 +106,8 @@ export default function Home() {
 
   async function analyze() {
     setBusy(true); setNotice("");
-    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, platform: settings.provider }) });
+    const platform = (Object.keys(settings.destinations) as Provider[]).find((provider) => settings.destinations[provider].enabled) ?? "social";
+    const response = await fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repository, summary, minScore: settings.minScore, tone: settings.tone, customInstructions: settings.customInstructions, platform }) });
     const data = await response.json(); setBusy(false);
     if (!response.ok) setNotice(data.error || "Analysis failed."); else setDecision(data);
   }
@@ -107,14 +121,32 @@ export default function Home() {
 
   const filtered = useMemo(() => repos.filter((repo) => repo.fullName.toLowerCase().includes(search.toLowerCase())), [repos, search]);
   const dirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
-  const providerReady = settings.provider === "dry-run" || (settings.provider === "x" && settings.integrations.x.connected) || (settings.provider === "linkedin" && settings.integrations.linkedin.connected && settings.integrations.linkedin.status !== "expired") || (settings.provider === "bluesky" && configuration?.bluesky.configured);
+  const enabledProviders = (Object.keys(settings.destinations) as Provider[]).filter((provider) => settings.destinations[provider].enabled);
+  const providerReady = !enabledProviders.length || enabledProviders.every((provider) => provider === "x" ? settings.integrations.x.connected : provider === "linkedin" ? settings.integrations.linkedin.connected && settings.integrations.linkedin.status !== "expired" : configuration?.bluesky.configured);
   const setupCount = Number(configuration?.github.configured) + Number(settings.repositories.length > 0) + Number(providerReady);
   const linkedin = settings.integrations.linkedin;
+  const platformNames: Record<Provider, string> = { x: "X", linkedin: "LinkedIn", bluesky: "Bluesky" };
+
+  function updateDestination(provider: Provider, update: Partial<Destination>) {
+    setSettings({ ...settings, destinations: { ...settings.destinations, [provider]: { ...settings.destinations[provider], ...update } } });
+  }
+
+  function destinationControl(provider: Provider, icon: ReactNode, status: string, action: ReactNode, canEnable: boolean) {
+    const destination = settings.destinations[provider];
+    return <div className={`destination-config${destination.enabled ? " enabled" : ""}`} key={provider}>
+      <div className="integration-row"><span className="integration-name">{icon}<span><strong>{platformNames[provider]}</strong><small>{status}</small></span></span>{action}</div>
+      <div className="destination-controls">
+        <label className="switch-row"><span><strong>Publish to {platformNames[provider]}</strong><small>{destination.enabled ? destination.timing === "shared" ? "Uses the shared timing above." : "Uses its own timing." : "No posts will be sent here."}</small></span><input type="checkbox" checked={destination.enabled} disabled={!canEnable && !destination.enabled} onChange={(event) => updateDestination(provider, { enabled: event.target.checked })} /></label>
+        {destination.enabled && <label>Timing<select value={destination.timing} onChange={(event) => updateDestination(provider, { timing: event.target.value as Destination["timing"] })}><option value="shared">Together with other platforms</option><option value="custom">Separate schedule</option></select></label>}
+        {destination.enabled && destination.timing === "custom" && <ScheduleFields value={destination.schedule} onChange={(schedule) => updateDestination(provider, { schedule })} />}
+      </div>
+    </div>;
+  }
 
   return <div className="shell">
     <header className="topbar">
       <a className="logo" href="#"><Icon name="commit" /><strong>Committed</strong></a>
-      <span className="project-state">{settings.autoPost ? `Automatic · ${settings.provider}` : "Dry run"}</span>
+      <span className="project-state">{enabledProviders.length ? `Automatic · ${enabledProviders.map((provider) => platformNames[provider]).join(" + ")}` : "Dry run"}</span>
       <a className="docs-link" href="https://github.com/committed-dev/committed">Docs ↗</a>
     </header>
 
@@ -123,7 +155,7 @@ export default function Home() {
         <div className="setup-progress"><span>Setup</span><strong>{setupCount} of 3 complete</strong><i><b style={{ width: `${setupCount / 3 * 100}%` }} /></i></div>
         <nav>
           <button className={view === "repositories" ? "active" : ""} onClick={() => setView("repositories")}><Icon name="repo" /><span>Repositories<small>{settings.repositories.length} selected</small></span></button>
-          <button className={view === "automation" ? "active" : ""} onClick={() => setView("automation")}><Icon name="automation" /><span>Automation<small>{settings.schedule.enabled ? "Schedule on" : "Schedule off"}</small></span></button>
+          <button className={view === "automation" ? "active" : ""} onClick={() => setView("automation")}><Icon name="automation" /><span>Automation<small>{enabledProviders.length ? `${enabledProviders.length} destination${enabledProviders.length === 1 ? "" : "s"}` : "Dry run"}</small></span></button>
           <button className={view === "preview" ? "active" : ""} onClick={() => setView("preview")}><Icon name="preview" /><span>Preview<small>Test a change</small></span></button>
         </nav>
         <div className="safety-note"><strong>Safe by default</strong><p>Nothing publishes until auto-post is explicitly enabled.</p></div>
@@ -152,14 +184,12 @@ export default function Home() {
         {view === "automation" && <>
           <div className="view-title"><div><h1>Automation</h1><p>Control when analysis runs and what can be published.</p></div><button className="secondary" onClick={runNow} disabled={busy || !settings.repositories.length}>{busy ? "Running…" : "Run now"}</button></div>
           <section className="settings-sheet">
-            <div className="setting-section"><div className="section-copy"><h2>Schedule</h2><p>Choose when selected repositories are checked.</p></div><div className="section-controls"><label className="switch-row"><span><strong>Scheduled runs</strong><small>Requires the worker or cron endpoint.</small></span><input type="checkbox" checked={settings.schedule.enabled} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, enabled: event.target.checked } })} /></label><div className="two-fields"><label>Cadence<select value={settings.schedule.kind} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, kind: event.target.value as "interval" | "times" } })}><option value="interval">Every interval</option><option value="times">At specific times</option></select></label>{settings.schedule.kind === "interval" ? <label>Minutes<input type="number" min="5" value={settings.schedule.intervalMinutes} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, intervalMinutes: Number(event.target.value) } })} /></label> : <label>Times<input value={settings.schedule.times.join(", ")} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, times: event.target.value.split(",").map((time) => time.trim()) } })} placeholder="09:00, 18:00" /></label>}</div><label>Timezone<input value={settings.schedule.timezone} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, timezone: event.target.value } })} placeholder="Asia/Kolkata" /></label></div></div>
+            <div className="setting-section"><div className="section-copy"><h2>Shared timing</h2><p>Platforms set to Together publish during the same run.</p></div><div className="section-controls"><label className="switch-row"><span><strong>Scheduled runs</strong><small>Used by every destination set to Together.</small></span><input type="checkbox" checked={settings.schedule.enabled} onChange={(event) => setSettings({ ...settings, schedule: { ...settings.schedule, enabled: event.target.checked } })} /></label>{settings.schedule.enabled && <ScheduleFields value={settings.schedule} onChange={(schedule) => setSettings({ ...settings, schedule })} />}</div></div>
             <div className="setting-section"><div className="section-copy"><h2>Publishing</h2><p>Connect a destination and keep final control.</p></div><div className="section-controls">
-              <div className="integration-row"><span className="integration-name"><i className="brand-icon x"><FaXTwitter /></i><span><strong>X</strong><small>{!configuration?.x.configured ? "Missing X_CLIENT_ID in .env" : settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Ready to connect"}</small></span></span>{configuration?.x.configured ? <a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div>
-              <div className="integration-row"><span className="integration-name"><i className="brand-icon linkedin"><FaLinkedin /></i><span><strong>LinkedIn</strong><small>{!configuration?.linkedin.configured ? "Missing LinkedIn keys in .env" : linkedin.status === "expired" ? "Authorization expired" : linkedin.connected ? `${linkedin.name ? `Connected as ${linkedin.name}` : "Connected"}${linkedin.daysRemaining !== undefined ? ` · ${linkedin.daysRemaining} days remaining` : ""}` : "Ready to connect"}</small></span></span>{configuration?.linkedin.configured ? <a href="/api/auth/linkedin/start">{linkedin.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>}</div>
-              <div className="integration-row"><span className="integration-name"><i className="brand-icon bluesky"><SiBluesky /></i><span><strong>Bluesky</strong><small>{configuration?.bluesky.configured ? "Configured through environment" : "Missing Bluesky keys in .env"}</small></span></span><span className={configuration?.bluesky.configured ? "ready" : "not-ready"}>{configuration?.bluesky.configured ? "Ready" : "Not configured"}</span></div>
-              <label>Provider<select value={settings.provider} onChange={(event) => setSettings({ ...settings, provider: event.target.value as Settings["provider"] })}><option value="dry-run">Dry run only</option><option value="x" disabled={!configuration?.x.configured}>X</option><option value="linkedin" disabled={!configuration?.linkedin.configured}>LinkedIn</option><option value="bluesky" disabled={!configuration?.bluesky.configured}>Bluesky</option></select></label>
-              <label className="switch-row"><span><strong>Auto-post approved changes</strong><small>Only posts above the minimum score.</small></span><input type="checkbox" checked={settings.autoPost} onChange={(event) => setSettings({ ...settings, autoPost: event.target.checked })} /></label>
-              {settings.autoPost && settings.provider === "x" && <div className="cost-warning"><strong>X API charges may apply</strong><span>Review your X Developer account pricing and spending limit before leaving auto-post enabled.</span></div>}
+              {destinationControl("x", <i className="brand-icon x"><FaXTwitter /></i>, !configuration?.x.configured ? "Missing X_CLIENT_ID in .env" : settings.integrations.x.connected ? `Connected${settings.integrations.x.username ? ` as @${settings.integrations.x.username}` : ""}` : "Ready to connect", configuration?.x.configured ? <a href="/api/auth/x/start">{settings.integrations.x.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>, settings.integrations.x.connected)}
+              {destinationControl("linkedin", <i className="brand-icon linkedin"><FaLinkedin /></i>, !configuration?.linkedin.configured ? "Missing LinkedIn keys in .env" : linkedin.status === "expired" ? "Authorization expired" : linkedin.connected ? `${linkedin.name ? `Connected as ${linkedin.name}` : "Connected"}${linkedin.daysRemaining !== undefined ? ` · ${linkedin.daysRemaining} days remaining` : ""}` : "Ready to connect", configuration?.linkedin.configured ? <a href="/api/auth/linkedin/start">{linkedin.connected ? "Reconnect" : "Connect"}</a> : <span className="not-ready">Not configured</span>, linkedin.connected && linkedin.status !== "expired")}
+              {destinationControl("bluesky", <i className="brand-icon bluesky"><SiBluesky /></i>, configuration?.bluesky.configured ? "Configured through environment" : "Missing Bluesky keys in .env", <span className={configuration?.bluesky.configured ? "ready" : "not-ready"}>{configuration?.bluesky.configured ? "Ready" : "Not configured"}</span>, Boolean(configuration?.bluesky.configured))}
+              {settings.destinations.x.enabled && <div className="cost-warning"><strong>X API charges may apply</strong><span>Review your X Developer account pricing and spending limit before leaving automatic publishing enabled.</span></div>}
             </div></div>
             <div className="setting-section"><div className="section-copy"><h2>Decision and writing</h2><p>Set the threshold and give the writer clear direction.</p></div><div className="section-controls"><div className="model-status"><SiOpenai /><span><strong>{configuration?.openai.configured ? "OpenAI configured" : "Using local fallback"}</strong><small>{configuration?.openai.configured ? "Structured AI decisions and writing are enabled." : "Add OPENAI_API_KEY to .env for generated posts."}</small></span></div><label>Writing tone<select value={settings.tone} onChange={(event) => setSettings({ ...settings, tone: event.target.value })}><option value="casual-builder">Casual builder</option><option value="technical">Technical</option><option value="concise">Concise</option></select></label><label>Minimum score <strong className="score-value">{settings.minScore}</strong><input type="range" min="0" max="100" value={settings.minScore} onChange={(event) => setSettings({ ...settings, minScore: Number(event.target.value) })} /></label><label>Custom post instructions<textarea rows={4} value={settings.customInstructions} onChange={(event) => setSettings({ ...settings, customInstructions: event.target.value })} placeholder="Example: Keep posts direct. Never use emojis or hashtags. Focus on the technical decision and why it mattered." /><small>Applied to site, CLI, scheduled runs, and manual runs.</small></label></div></div>
             <div className="savebar"><span>{dirty ? "You have unsaved changes." : "All changes saved."}</span><button className="primary" onClick={() => save()} disabled={busy || !dirty}>{busy ? "Saving…" : "Save changes"}</button></div>

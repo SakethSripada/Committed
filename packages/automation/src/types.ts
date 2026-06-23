@@ -29,15 +29,22 @@ export interface LinkedInTokens {
   name?: string;
 }
 
+export type PublishingProvider = "x" | "linkedin" | "bluesky";
+
+export interface DestinationSettings {
+  enabled: boolean;
+  timing: "shared" | "custom";
+  schedule: ScheduleSettings;
+}
+
 export interface AutomationSettings {
-  version: 1;
-  autoPost: boolean;
-  provider: "dry-run" | "x" | "linkedin" | "bluesky";
+  version: 2;
   minScore: number;
   tone: string;
   customInstructions: string;
   repositories: ManagedRepository[];
   schedule: ScheduleSettings;
+  destinations: Record<PublishingProvider, DestinationSettings>;
   integrations: { x?: XTokens; linkedin?: LinkedInTokens };
   recentPosts: string[];
 }
@@ -57,4 +64,5 @@ export interface AutomationRun {
   post: string | null;
   published: boolean;
   url?: string;
+  publications?: Array<{ provider: PublishingProvider; published: boolean; url?: string; error?: string }>;
 }

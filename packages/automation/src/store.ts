@@ -1,16 +1,21 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import type { AutomationSettings } from "./types.js";
+import type { AutomationSettings, PublishingProvider, ScheduleSettings } from "./types.js";
+
+const destinationSchedule = (): ScheduleSettings => ({ enabled: true, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" });
 
 export const defaultSettings: AutomationSettings = {
-  version: 1,
-  autoPost: false,
-  provider: "dry-run",
+  version: 2,
   minScore: 75,
   tone: "casual-builder",
   customInstructions: "",
   repositories: [],
   schedule: { enabled: false, kind: "interval", intervalMinutes: 1440, times: ["18:00"], timezone: "UTC" },
+  destinations: {
+    x: { enabled: false, timing: "shared", schedule: destinationSchedule() },
+    linkedin: { enabled: false, timing: "shared", schedule: destinationSchedule() },
+    bluesky: { enabled: false, timing: "shared", schedule: destinationSchedule() },
+  },
   integrations: {},
   recentPosts: [],
 };
@@ -23,17 +28,28 @@ export function settingsPath(env: NodeJS.ProcessEnv = process.env): string {
 export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): AutomationSettings {
   const path = settingsPath(env);
   if (!existsSync(path)) return structuredClone(defaultSettings);
-  const saved = JSON.parse(readFileSync(path, "utf8")) as Partial<AutomationSettings>;
+  const saved = JSON.parse(readFileSync(path, "utf8")) as Partial<AutomationSettings> & { version?: number; autoPost?: boolean; provider?: string };
+  const destinations = structuredClone(defaultSettings.destinations);
+  for (const provider of Object.keys(destinations) as PublishingProvider[]) {
+    const existing = saved.destinations?.[provider];
+    if (existing) destinations[provider] = { ...destinations[provider], ...existing, schedule: { ...destinations[provider].schedule, ...existing.schedule } };
+  }
+  if (!saved.destinations && saved.autoPost && saved.provider && saved.provider in destinations) destinations[saved.provider as PublishingProvider].enabled = true;
   const next: AutomationSettings = {
     ...structuredClone(defaultSettings),
     ...saved,
+    version: 2,
     schedule: { ...defaultSettings.schedule, ...saved.schedule },
+    destinations,
     integrations: { ...defaultSettings.integrations, ...saved.integrations },
     repositories: saved.repositories ?? [],
     recentPosts: saved.recentPosts ?? [],
   };
   const legacy = next.integrations as AutomationSettings["integrations"] & { github?: unknown };
-  if (legacy.github) { delete legacy.github; saveAutomationSettings(next, env); }
+  if (legacy.github) delete legacy.github;
+  delete (next as AutomationSettings & { autoPost?: boolean }).autoPost;
+  delete (next as AutomationSettings & { provider?: string }).provider;
+  if (legacy.github || saved.version !== 2) saveAutomationSettings(next, env);
   return next;
 }
 
@@ -48,7 +64,7 @@ export function saveAutomationSettings(settings: AutomationSettings, env: NodeJS
 
 export function updateAutomationSettings(update: Partial<AutomationSettings>, env: NodeJS.ProcessEnv = process.env): AutomationSettings {
   const current = loadAutomationSettings(env);
-  const next = { ...current, ...update, schedule: { ...current.schedule, ...update.schedule }, integrations: { ...current.integrations, ...update.integrations } };
+  const next = { ...current, ...update, schedule: { ...current.schedule, ...update.schedule }, destinations: { ...current.destinations, ...update.destinations }, integrations: { ...current.integrations, ...update.integrations } };
   saveAutomationSettings(next, env);
   return next;
 }

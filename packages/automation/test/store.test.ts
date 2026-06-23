@@ -17,6 +17,6 @@ describe("automation settings storage", () => {
   it("writes credential-bearing settings as user-only", () => {
     const path = join(mkdtempSync(join(tmpdir(), "committed-")), "settings.json");
     saveAutomationSettings(structuredClone(defaultSettings), { COMMITTED_CONFIG_PATH: path });
-    expect(readFileSync(path, "utf8")).toContain('"version": 1');
+    expect(readFileSync(path, "utf8")).toContain('"version": 2');
   });
 });

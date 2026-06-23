@@ -9,6 +9,7 @@ import {
   runRepository,
   saveAutomationSettings,
   settingsPath,
+  type PublishingProvider,
 } from "@committed/automation";
 import { initConfig } from "./config.js";
 import { printResult, runCommitted } from "./run.js";
@@ -16,6 +17,12 @@ import { connectX } from "./x-oauth.js";
 import { connectLinkedIn } from "./linkedin-oauth.js";
 
 const program = new Command().name("committed").description("Turn meaningful Git progress into build-in-public updates").version("0.1.0");
+const providers: PublishingProvider[] = ["x", "linkedin", "bluesky"];
+function providerList(value: string): PublishingProvider[] {
+  const parsed = value.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
+  if (!parsed.length || parsed.some((provider) => !providers.includes(provider as PublishingProvider))) throw new Error("Platforms must be a comma-separated list of x, linkedin, or bluesky.");
+  return [...new Set(parsed)] as PublishingProvider[];
+}
 
 async function execute(overrides = {}) { printResult(await runCommitted(overrides)); }
 program.command("analyze").description("Analyze recent work without publishing").action(() => execute({ autoPost: false }));
@@ -56,24 +63,35 @@ repos.command("disable <repository>").action((repository) => {
 });
 
 const schedule = program.command("schedule").description("Configure automatic run times");
-schedule.command("show").action(() => console.log(JSON.stringify(loadAutomationSettings().schedule, null, 2)));
-schedule.command("every <minutes>").action((minutes) => {
+schedule.command("show").action(() => { const settings = loadAutomationSettings(); console.log(JSON.stringify({ shared: settings.schedule, destinations: settings.destinations }, null, 2)); });
+schedule.command("every <minutes>").option("--platform <platform>", "Give one platform its own schedule").action((minutes, options) => {
   const value = Number(minutes); if (!Number.isFinite(value) || value < 5) throw new Error("Interval must be at least 5 minutes.");
-  const settings = loadAutomationSettings(); settings.schedule = { ...settings.schedule, enabled: true, kind: "interval", intervalMinutes: value }; saveAutomationSettings(settings); console.log(`Scheduled every ${value} minutes.`);
+  const settings = loadAutomationSettings();
+  if (options.platform) {
+    const [provider] = providerList(options.platform); settings.destinations[provider].timing = "custom"; settings.destinations[provider].schedule = { ...settings.destinations[provider].schedule, enabled: true, kind: "interval", intervalMinutes: value };
+    console.log(`${provider} scheduled every ${value} minutes.`);
+  } else { settings.schedule = { ...settings.schedule, enabled: true, kind: "interval", intervalMinutes: value }; console.log(`Shared schedule set to every ${value} minutes.`); }
+  saveAutomationSettings(settings);
 });
-schedule.command("at <times...>").option("--timezone <timezone>", "IANA timezone", "UTC").action((times, options) => {
+schedule.command("at <times...>").option("--timezone <timezone>", "IANA timezone", "UTC").option("--platform <platform>", "Give one platform its own schedule").action((times, options) => {
   if (!times.every((time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time))) throw new Error("Times must use 24-hour HH:MM format.");
   new Intl.DateTimeFormat("en", { timeZone: options.timezone }).format();
-  const settings = loadAutomationSettings(); settings.schedule = { ...settings.schedule, enabled: true, kind: "times", times, timezone: options.timezone }; saveAutomationSettings(settings); console.log(`Scheduled at ${times.join(", ")} (${options.timezone}).`);
+  const settings = loadAutomationSettings();
+  if (options.platform) {
+    const [provider] = providerList(options.platform); settings.destinations[provider].timing = "custom"; settings.destinations[provider].schedule = { ...settings.destinations[provider].schedule, enabled: true, kind: "times", times, timezone: options.timezone };
+    console.log(`${provider} scheduled at ${times.join(", ")} (${options.timezone}).`);
+  } else { settings.schedule = { ...settings.schedule, enabled: true, kind: "times", times, timezone: options.timezone }; console.log(`Shared schedule set to ${times.join(", ")} (${options.timezone}).`); }
+  saveAutomationSettings(settings);
 });
 schedule.command("on").action(() => { const settings = loadAutomationSettings(); settings.schedule.enabled = true; saveAutomationSettings(settings); console.log("Schedule enabled."); });
 schedule.command("off").action(() => { const settings = loadAutomationSettings(); settings.schedule.enabled = false; saveAutomationSettings(settings); console.log("Schedule disabled."); });
+schedule.command("together <platforms...>").description("Use the shared schedule for these platforms").action((values) => { const settings = loadAutomationSettings(); for (const provider of providerList(values.join(","))) settings.destinations[provider].timing = "shared"; saveAutomationSettings(settings); console.log("Selected platforms now use the shared schedule."); });
 
-program.command("auto-post <state>").option("--provider <provider>", "x, linkedin, bluesky, or dry-run", "x").action((state, options) => {
+program.command("auto-post <state>").option("--platforms <platforms>", "Comma-separated: x,linkedin,bluesky").option("--provider <provider>", "Legacy alias for one platform").action((state, options) => {
   if (!["on", "off"].includes(state)) throw new Error("Use auto-post on or auto-post off.");
-  if (!["x", "linkedin", "bluesky", "dry-run"].includes(options.provider)) throw new Error("Provider must be x, linkedin, bluesky, or dry-run.");
-  const settings = loadAutomationSettings(); settings.autoPost = state === "on"; settings.provider = options.provider; saveAutomationSettings(settings);
-  console.log(`Auto-post ${settings.autoPost ? "enabled" : "disabled"}; provider ${settings.provider}.`);
+  const selected = providerList(options.platforms || options.provider || providers.join(","));
+  const settings = loadAutomationSettings(); for (const provider of selected) settings.destinations[provider].enabled = state === "on"; saveAutomationSettings(settings);
+  console.log(`Auto-post ${state === "on" ? "enabled" : "disabled"} for ${selected.join(", ")}.`);
 });
 program.command("instructions [text]").description("Set or view custom post-writing instructions").action((text) => {
   const settings = loadAutomationSettings();
@@ -88,7 +106,7 @@ x.command("connect-token").description("Save X OAuth user tokens from environmen
   const settings = loadAutomationSettings(); settings.integrations.x = { accessToken: process.env.X_USER_ACCESS_TOKEN, refreshToken: process.env.X_REFRESH_TOKEN }; saveAutomationSettings(settings); console.log("X user token saved securely.");
 });
 x.command("status").action(() => console.log(loadAutomationSettings().integrations.x ? "X is connected." : "X is not connected."));
-x.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.x; settings.autoPost = false; saveAutomationSettings(settings); console.log("X disconnected and auto-post disabled."); });
+x.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.x; settings.destinations.x.enabled = false; saveAutomationSettings(settings); console.log("X disconnected and X auto-post disabled."); });
 
 const linkedin = program.command("linkedin").description("Manage the LinkedIn integration");
 linkedin.command("connect").description("Connect LinkedIn in your browser").action(async () => { await connectLinkedIn(); console.log("LinkedIn connected."); });
@@ -104,7 +122,7 @@ linkedin.command("status").action(() => {
   const remaining = Math.ceil((new Date(integration.expiresAt).getTime() - Date.now()) / 86_400_000);
   console.log(remaining <= 0 ? "LinkedIn authorization has expired. Reconnect before publishing." : `LinkedIn is connected. Authorization expires in ${remaining} days.`);
 });
-linkedin.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.linkedin; if (settings.provider === "linkedin") settings.autoPost = false; saveAutomationSettings(settings); console.log("LinkedIn disconnected."); });
+linkedin.command("disconnect").action(() => { const settings = loadAutomationSettings(); delete settings.integrations.linkedin; settings.destinations.linkedin.enabled = false; saveAutomationSettings(settings); console.log("LinkedIn disconnected and LinkedIn auto-post disabled."); });
 
 program.command("run [repository]").description("Run configured remote repositories now").action(async (repository) => {
   const results = repository ? [await runRepository(repository)] : await runAll(); console.log(JSON.stringify(results, null, 2));
